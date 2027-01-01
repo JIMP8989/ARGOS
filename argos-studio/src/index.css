@@ -15,3 +15,33 @@
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
 .command-backdrop{position:fixed;inset:0;background:#02050bc9;backdrop-filter:blur(7px);z-index:60;display:flex;justify-content:center;align-items:flex-start;padding:17vh 18px 20px}.command-dialog{width:min(560px,100%);background:#101824;border:1px solid #344255;border-radius:11px;box-shadow:0 28px 90px #000b;overflow:hidden}.command-input{height:55px;display:flex;align-items:center;gap:11px;padding:0 16px;color:#60d2df;border-bottom:1px solid #293547}.command-input input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:#e6edf6;font-size:12px}.command-input input::placeholder{color:#718198}.command-input kbd,.command-result kbd{font:9px 'DM Mono',monospace;color:#8998ab;border:1px solid #354256;border-radius:4px;padding:3px 5px}.command-section-label{font-size:8px;letter-spacing:.13em;color:#75859a;padding:14px 16px 7px}.command-result{width:calc(100% - 16px);margin:0 8px 8px;border:1px solid transparent;background:#172432;border-radius:7px;padding:11px 10px;display:flex;align-items:center;gap:11px;text-align:left;color:#56d1df}.command-result>span{display:flex;flex-direction:column;gap:4px;flex:1}.command-result strong{font-size:10px;color:#e1e9f2}.command-result small{font-size:9px;color:#8292a6}.command-result:hover{border-color:#35616b;background:#1a2d3a}.command-foot{border-top:1px solid #263244;padding:10px 15px;display:flex;justify-content:space-between;color:#728197;font-size:9px}.command-foot span{font-family:'DM Mono',monospace;color:#9aa8ba}
+
+/* ARGOS Studio interaction layer */
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+:root{--chart-grid:#263244;--chart-axis:#8190a5;--chart-tooltip:var(--panel);--danger:#ef6464;--warning:#eab45e;--success:#36c995}
+.app-shell{background-image:linear-gradient(rgba(92,119,146,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(92,119,146,.035) 1px,transparent 1px);background-size:32px 32px;background-position:-1px -1px}
+.mono,.kpi-value,.chart-legend b,.settings-input,td{font-family:'JetBrains Mono','DM Mono',monospace;font-variant-numeric:tabular-nums}
+.panel{transition:border-color .18s ease,transform .18s ease}.panel:hover{border-color:#304156}
+.button,.nav-item,.command-result{transition:background-color .16s ease,border-color .16s ease,color .16s ease,transform .16s ease}
+.button:active,.command-result:active{transform:translateY(1px)}
+.pulse-dot{animation:argos-pulse 1.8s ease-in-out infinite}
+@keyframes argos-pulse{0%,100%{box-shadow:0 0 0 0 #38c99555}50%{box-shadow:0 0 0 5px #38c99500}}
+.command-dialog{position:fixed;z-index:100;left:50%;top:16vh;transform:translateX(-50%);width:min(580px,calc(100vw - 28px));max-height:68vh;overflow:hidden;background:#101824;border:1px solid #344255;border-radius:12px;box-shadow:0 28px 90px #000b;color:#e6edf6}
+.command-dialog [cmdk-input]{height:54px;width:100%;background:transparent;border:0;outline:0;color:#e6edf6;padding:0 12px;font-size:13px}
+.command-dialog [cmdk-list]{max-height:calc(68vh - 105px);overflow:auto;padding:7px}
+.command-group [cmdk-group-heading]{font-size:9px;letter-spacing:.13em;color:#75859a;padding:12px 9px 7px}
+.command-group [cmdk-item]{height:39px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:7px;color:#9eacbe;font-size:11px;cursor:pointer}
+.command-group [cmdk-item] span{flex:1}.command-group [cmdk-item][aria-selected=true]{background:#192b38;color:#62d6e3}
+.command-group [cmdk-item] kbd{font:9px 'JetBrains Mono',monospace;color:#91a0b2;border:1px solid #354256;border-radius:4px;padding:3px 5px}
+.command-empty{padding:24px;text-align:center;color:#8291a5;font-size:11px}
+.command-foot{display:flex;align-items:center;gap:7px}.command-foot span{margin-right:8px}
+.virtual-flow-scroll{height:min(62vh,680px);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.virtual-flow-scroll table{table-layout:fixed}.virtual-flow-scroll th,.virtual-flow-scroll td{overflow:hidden;text-overflow:ellipsis}
+.virtual-flow-scroll thead{position:sticky;top:0;z-index:2}
+.stream-state{font:9px 'JetBrains Mono',monospace;letter-spacing:.04em;color:#7c8da2}.stream-state.paused{color:#eab45e}
+.inspector-backdrop{backdrop-filter:blur(3px)}
+.inspector{will-change:transform}
+.kpi-card .trend-positive{background:#123329;border:1px solid #20503d;border-radius:5px;padding:3px 5px}
+.protocol-badge{font-variant-numeric:tabular-nums}
+@media(max-width:850px){.virtual-flow-scroll{height:60vh}.command-dialog{top:10vh}}
+@media(prefers-reduced-motion:reduce){.pulse-dot{animation:none}.panel,.button,.nav-item,.command-result{transition:none}}
