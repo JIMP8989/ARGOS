@@ -24,7 +24,7 @@ NIC / NDIS or Linux packet socket
 
 The Linux adapter uses a bounded block ring and a dedicated pthread. Packet bytes passed to the callback are borrowed from the mmap ring and are valid only until that callback returns. Any asynchronous consumer must copy into an owned bounded buffer before returning. Shutdown signals the worker, joins it, unmaps the ring and closes the socket.
 
-The Linux backend exposes PACKET_STATISTICS packet/drop/freeze counters. It does not currently enable promiscuous mode, configure fanout, request hardware timestamps or guarantee line-rate operation. A successful socket/ring initialization is not evidence of zero packet loss.
+The Linux backend currently configures PACKET_IGNORE_OUTGOING where supported, so outgoing packets are excluded. It does not currently expose an incoming/outgoing/both capture selector or enable promiscuous mode; it also does not configure fanout, request hardware timestamps or guarantee line-rate operation. PACKET_STATISTICS exposes kernel packet/drop/freeze counters. A successful socket/ring initialization is not evidence of zero packet loss.
 
 ## Native packet decoder
 
@@ -36,7 +36,7 @@ The C++20 engine currently validates and extracts metadata from:
 - TCP data offset and source/destination ports.
 - UDP length and source/destination ports.
 
-Offsets returned in argos_packet_info are relative to the beginning of the captured Ethernet frame. The decoder does not yet validate IP/TCP/UDP checksums, perform IP fragment reassembly, decode ICMP, or assemble TCP streams. Truncated and malformed frames fail with explicit status codes.
+Offsets returned in argos_packet_info are relative to the beginning of the captured Ethernet frame. The decoder does not yet assemble IP fragments, integrate the standalone IP reassembler, validate checksums in the packet path, integrate the standalone ICMP parser, or assemble TCP streams. The BufferPool, IP reassembly, checksum and ICMP modules exist as isolated native components; their existence does not mean they are connected to the capture/decoder pipeline. Truncated and malformed frames fail with explicit status codes.
 
 ## Rust protocol layer
 
@@ -51,7 +51,7 @@ The parser algorithms use safe Rust. Unsafe code is confined to the documented p
 
 ## Control plane
 
-.NET 8 currently provides only a P/Invoke ABI smoke-test CLI. Configuration, interface discovery UI, lifecycle orchestration, bounded queues, output sinks, Windows Service hosting and SIEM integrations are future work.
+.NET 8 currently provides a P/Invoke CLI for ABI self-test, diagnostics, interface listing and capture control/counters. It does not yet provide REST, WebSocket, persistent sessions, bounded event orchestration, output sinks, Windows Service hosting or SIEM integrations.
 
 ## ABI rules
 
