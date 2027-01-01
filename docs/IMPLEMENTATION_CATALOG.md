@@ -27,7 +27,7 @@ Los estados se asignan por capacidad, no por nombre de archivo. Los módulos exi
 | Checksum | `src/core/argos_checksum.h/.cpp` | IMPLEMENTED como primitiva; integración al camino de paquetes pendiente |
 | ICMP | `src/core/argos_icmp.h/.cpp` | IMPLEMENTED como parser/clasificador; conexión al motor pendiente |
 | IP reassembly | `src/core/argos_ip_reassembly.h/.cpp` | IMPLEMENTED como módulo aislado; integración al decoder pendiente |
-| TCP reassembly | — | PLANNED |
+| TCP reassembly | `docs/TCP_REASSEMBLY_DESIGN.md` (design only) | PLANNED; design documented, no implementation or tests |
 | Flow manager | — | PLANNED |
 | Rust HTTP/DNS/TLS | `rust/src/lib.rs` | PARTIAL: parsers acotados; HTTP framing, DNS RR y TLS multi-record pendientes |
 | .NET control plane | `dotnet/Argos.Control/Program.cs` | PARTIAL: CLI/PInvoke smoke path; API y sesiones no existen |
@@ -50,7 +50,7 @@ Cada identificador es estable y debe conservarse aunque cambie la ruta de un arc
 | INT-01 | `src/core/argos_checksum.h/.cpp` | C++20 | bytes de paquete | Decoder | IMPLEMENTED; integrar |
 | IP-01 | `src/core/argos_ip_reassembly.h/.cpp` | C++20 | MEM-01 | Transport decoder | IMPLEMENTED aislado |
 | ICMP-01 | `src/core/argos_icmp.h/.cpp` | C++20 | decoder | Events/flows | IMPLEMENTED aislado |
-| TCP-01 | `src/core/argos_tcp_reassembly.h/.cpp` | C++20 | MEM-01, transport descriptor | PRO-*, FLOW-01 | PLANNED |
+| TCP-01 | `src/core/argos_tcp_reassembly.h/.cpp` (future implementation); design: `docs/TCP_REASSEMBLY_DESIGN.md` | C++20 | MEM-01, transport descriptor | PRO-*, FLOW-01 | PLANNED; design only |
 | FLOW-01 | `src/core/argos_flow_manager.h/.cpp` | C++20 | DEC-01, TCP-01 | ABI, .NET | PLANNED |
 | PIPE-01 | integración en `argos_engine.cpp` | C++20 | IP-01, TCP-01, FLOW-01, ICMP-01 | Rust | PLANNED |
 | PRO-01 | `rust/src/http.rs` (extraer desde lib.rs) | Rust | TCP-01 | Events/API | PARTIAL |
