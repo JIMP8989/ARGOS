@@ -9,11 +9,11 @@
 | Layer | Technology | Implemented state |
 |---|---|---|
 | Linux capture | C11, AF_PACKET, TPACKET_V3, mmap RX ring | Implemented; requires Linux privileges/CAP_NET_RAW; hardware line-rate not yet benchmarked |
-| Windows capture | C11 adapter boundary | Explicit unsupported stub; NDISAPI/WinpkFilter integration pending |
+| Windows capture | C11 + NDISAPI C exports | Optional backend source added; requires explicit SDK/import-library configuration and WinpkFilter driver; not yet compiled/verified in CI |
 | Link/network/transport decode | C++20 | Ethernet, up to two VLAN tags, IPv4, IPv6 extension headers, TCP/UDP metadata; bounds checked |
 | TCP reassembly | C++20 | Not implemented |
 | L7 parsing | Rust 1.75+ | Bounded zero-copy HTTP/1 request headers, DNS first-question parser, complete-record TLS ClientHello SNI extraction |
-| Control plane | .NET 8 | P/Invoke ABI smoke-test CLI; production CLI/config/service/export pending |
+| Control plane | .NET 8 | P/Invoke CLI: self-test, doctor, interface listing, live capture and JSON/text counters; service/config/export still pending |
 | Cross-language contract | Versioned C ABI | Opaque engine/capture handles, size-tagged structs, callback-based capture API |
 | CI | GitHub Actions | Windows/Linux native builds; Ubuntu/macOS Bash orchestration; Rust and .NET tests |
 
@@ -23,7 +23,7 @@
 - C++ parses Ethernet II, up to two 802.1Q/802.1ad VLAN tags, IPv4, IPv6 and a bounded set of IPv6 extension headers, then extracts TCP/UDP ports and payload offsets.
 - Rust parsers borrow HTTP header fields from the input buffer, enforce header byte/count limits, reject obsolete folding and conflicting Content-Length/Transfer-Encoding framing, decode a bounded DNS question and extract SNI from a complete TLS ClientHello record.
 - Native tests construct synthetic IPv4/TCP, IPv6/UDP, VLAN and truncation frames. Rust tests cover valid and adversarial parser inputs.
-- The capture callback receives borrowed packet memory valid only during the callback invocation. Consumers must copy data before retaining it.
+- The capture callback receives borrowed packet memory valid only during the callback invocation. The .NET CLI calls the C++ decoder synchronously inside that callback and does not retain the pointer.
 
 ## Build
 
@@ -32,6 +32,15 @@
     ctest --test-dir build -C Release --output-on-failure
     cargo test --manifest-path rust/Cargo.toml --locked
     dotnet build dotnet/Argos.Control/Argos.Control.csproj -c Release
+
+Control-plane commands:
+
+    dotnet run --project dotnet/Argos.Control -- self-test
+    dotnet run --project dotnet/Argos.Control -- interfaces
+    dotnet run --project dotnet/Argos.Control -- capture --interface eth0 --seconds 30
+    dotnet run --project dotnet/Argos.Control -- capture --interface eth0 --json
+
+Capture runs until Ctrl+C when --seconds is omitted. The JSON mode emits one counter snapshot per second. The control plane passes packet pointers directly into the native decoder during the callback; it does not store payloads.
 
 Convenience orchestrators:
 - Windows: pwsh ./argos.ps1 <command> (PowerShell 7+).
@@ -45,7 +54,7 @@ Live capture requires a Linux kernel with AF_PACKET/TPACKET_V3 support and suffi
 
 ## Important limitations
 
-- Windows 11 capture is not implemented yet. NDISAPI/WinpkFilter is a candidate backend, but its driver must be installed separately and its driver licensing/distribution terms must be reviewed before shipping.
+- Windows capture has an optional C11 adapter that calls the NDISAPI C exports. It is disabled by default and has not yet been compiled or exercised against a Windows 11 host/driver. Enable with CMake ARGOS_WITH_NDISAPI=ON and provide ARGOS_NDISAPI_INCLUDE_DIR (containing Common.h) and ARGOS_NDISAPI_LIBRARY (NDISAPI import library). WinpkFilter driver installation is separate; review its driver licensing/distribution terms before shipping.
 - macOS builds use the explicit unsupported capture adapter; macOS is currently a compile/orchestration validation platform, not a supported live-capture target.
 - TCP reassembly (out-of-order segments, retransmissions, overlaps, gaps, timeouts and flow eviction) is not implemented.
 - HTTP parser handles request headers only. It does not parse bodies, HTTP/2, HTTP/3, chunked bodies or reassemble TCP streams.
