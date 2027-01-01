@@ -27,6 +27,9 @@ struct argos_capture {
   HANDLE event_handle;
   HANDLE worker;
   volatile LONG stop_requested;
+  volatile LONG64 packets_delivered;
+  volatile LONG64 bytes_delivered;
+  argos_engine* engine;
   argos_packet_callback callback;
   void* user_data;
   PETH_M_REQUEST request;
@@ -59,8 +62,19 @@ static DWORD WINAPI capture_worker(LPVOID context) {
     for (DWORD i = 0; i < count; ++i) {
       const INTERMEDIATE_BUFFER* packet = &capture->buffers[i];
       if (packet->m_Length == 0 || packet->m_Length > sizeof(packet->m_IBuffer)) continue;
-      capture->callback(packet->m_IBuffer, packet->m_Length, packet->m_Length,
-                        capture_timestamp_ns(), capture->user_data);
+      InterlockedIncrement64(&capture->packets_delivered);
+      InterlockedAdd64(&capture->bytes_delivered, packet->m_Length);
+      if (capture->engine != NULL) {
+        argos_packet_info info;
+        ZeroMemory(&info, sizeof(info));
+        info.struct_size = sizeof(info);
+        (void)argos_engine_process_packet(capture->engine, packet->m_IBuffer,
+                                          packet->m_Length, packet->m_Length, &info);
+      }
+      if (capture->callback != NULL) {
+        capture->callback(packet->m_IBuffer, packet->m_Length, packet->m_Length,
+                          capture_timestamp_ns(), capture->user_data);
+      }
     }
   }
   return 0;
@@ -128,18 +142,20 @@ int32_t ARGOS_CALL argos_capture_open(const char* interface_name) {
   return status;
 }
 
-int32_t ARGOS_CALL argos_capture_start(
-    const char* interface_name, const argos_capture_config* config,
+static int32_t start_capture(
+    const char* interface_name, const argos_capture_config* config, argos_engine* engine,
     argos_packet_callback callback, void* user_data, argos_capture** out_capture) {
   if (out_capture == NULL) return ARGOS_STATUS_INVALID_ARGUMENT;
   *out_capture = NULL;
-  if (interface_name == NULL || interface_name[0] == '\0' || callback == NULL)
+  if (interface_name == NULL || interface_name[0] == '\0' ||
+      (engine == NULL && callback == NULL))
     return ARGOS_STATUS_INVALID_ARGUMENT;
   if (config != NULL && config->struct_size < sizeof(argos_capture_config))
     return ARGOS_STATUS_INVALID_ARGUMENT;
 
   struct argos_capture* capture = (struct argos_capture*)calloc(1, sizeof(*capture));
   if (capture == NULL) return ARGOS_STATUS_INTERNAL_ERROR;
+  capture->engine = engine;
   capture->callback = callback;
   capture->user_data = user_data;
 
@@ -183,6 +199,33 @@ int32_t ARGOS_CALL argos_capture_start(
     return ARGOS_STATUS_INTERNAL_ERROR;
   }
   *out_capture = capture;
+  return ARGOS_STATUS_OK;
+}
+
+
+int32_t ARGOS_CALL argos_capture_start(
+    const char* interface_name, const argos_capture_config* config,
+    argos_packet_callback callback, void* user_data, argos_capture** out_capture) {
+  return start_capture(interface_name, config, NULL, callback, user_data, out_capture);
+}
+
+int32_t ARGOS_CALL argos_capture_start_engine(
+    const char* interface_name, const argos_capture_config* config,
+    argos_engine* engine, argos_capture** out_capture) {
+  if (engine == NULL) return ARGOS_STATUS_INVALID_ARGUMENT;
+  return start_capture(interface_name, config, engine, NULL, NULL, out_capture);
+}
+
+int32_t ARGOS_CALL argos_capture_get_stats(argos_capture* capture, argos_capture_stats* out_stats) {
+  if (capture == NULL || out_stats == NULL ||
+      out_stats->struct_size < sizeof(argos_capture_stats))
+    return ARGOS_STATUS_INVALID_ARGUMENT;
+  const uint32_t struct_size = out_stats->struct_size;
+  ZeroMemory(out_stats, sizeof(*out_stats));
+  out_stats->struct_size = struct_size;
+  out_stats->flags = ARGOS_CAPTURE_STATS_KERNEL_DROPS_UNAVAILABLE;
+  out_stats->packets_delivered = (uint64_t)InterlockedCompareExchange64(&capture->packets_delivered, 0, 0);
+  out_stats->bytes_delivered = (uint64_t)InterlockedCompareExchange64(&capture->bytes_delivered, 0, 0);
   return ARGOS_STATUS_OK;
 }
 
