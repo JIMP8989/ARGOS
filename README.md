@@ -1,41 +1,61 @@
 # ARGOS v2
 
-Cross-language network-inspection foundation: versioned C ABI, C/C++ native engine, Rust protocol primitives, and .NET 8 control plane.
+**Advanced Reassembly Guardian Of Streams** — cross-language network inspection engine.
 
-> **Maturity:** foundational implementation. Live packet capture, TCP reassembly, flow tracking, TLS decryption, DNS parsing, and production monitoring are not implemented.
+> **Maturity:** active engineering foundation. Linux live capture and bounded packet/protocol parsing are implemented and being validated. Windows capture, TCP stream reassembly, TLS decryption, PCAPNG/JSONL export, production service and the 1 Gbps lossless target are not yet accepted capabilities.
 
-| Layer | Technology | Current state |
+## Architecture
+
+| Layer | Technology | Implemented state |
 |---|---|---|
-| Capture boundary | C | Explicit unsupported stub |
-| Native engine | C++20 | ABI and lifecycle implemented |
-| Protocol primitives | Rust | Bounded HTTP/1 request-header parser and unit tests |
-| Control plane | .NET 8 | P/Invoke ABI smoke-test CLI |
-| CI | GitHub Actions | Workflow configured; run results pending |
+| Linux capture | C11, AF_PACKET, TPACKET_V3, mmap RX ring | Implemented; requires Linux privileges/CAP_NET_RAW; hardware line-rate not yet benchmarked |
+| Windows capture | C11 adapter boundary | Explicit unsupported stub; NDISAPI/WinpkFilter integration pending |
+| Link/network/transport decode | C++20 | Ethernet, up to two VLAN tags, IPv4, IPv6 extension headers, TCP/UDP metadata; bounds checked |
+| TCP reassembly | C++20 | Not implemented |
+| L7 parsing | Rust 1.75+ | Bounded zero-copy HTTP/1 request headers, DNS first-question parser, complete-record TLS ClientHello SNI extraction |
+| Control plane | .NET 8 | P/Invoke ABI smoke-test CLI; production CLI/config/service/export pending |
+| Cross-language contract | Versioned C ABI | Opaque engine/capture handles, size-tagged structs, callback-based capture API |
+| CI | GitHub Actions | Windows/Linux native builds; Ubuntu/macOS Bash orchestration; Rust and .NET tests |
+
+## What exists now
+
+- Linux capture uses AF_PACKET with TPACKET_V3, PACKET_RX_RING, an mmap-mapped block ring, poll, bounded ring geometry, a dedicated capture worker and callback delivery.
+- C++ parses Ethernet II, up to two 802.1Q/802.1ad VLAN tags, IPv4, IPv6 and a bounded set of IPv6 extension headers, then extracts TCP/UDP ports and payload offsets.
+- Rust parsers borrow HTTP header fields from the input buffer, enforce header byte/count limits, reject obsolete folding and conflicting Content-Length/Transfer-Encoding framing, decode a bounded DNS question and extract SNI from a complete TLS ClientHello record.
+- Native tests construct synthetic IPv4/TCP, IPv6/UDP, VLAN and truncation frames. Rust tests cover valid and adversarial parser inputs.
+- The capture callback receives borrowed packet memory valid only during the callback invocation. Consumers must copy data before retaining it.
 
 ## Build
-Native:
-```sh
-cmake -S . -B build -DARGOS_BUILD_TESTS=ON
-cmake --build build --config Release
-ctest --test-dir build -C Release --output-on-failure
-```
-Rust: `cargo test --manifest-path rust/Cargo.toml`
-.NET 8: `dotnet build dotnet/Argos.Control/Argos.Control.csproj -c Release`
 
-For the .NET native smoke test, put `argos_engine.dll`, `libargos_engine.so`, or `libargos_engine.dylib` on the native library search path, then run `dotnet run --project dotnet/Argos.Control -- self-test`.
+    cmake -S . -B build -DARGOS_BUILD_TESTS=ON
+    cmake --build build --config Release --parallel
+    ctest --test-dir build -C Release --output-on-failure
+    cargo test --manifest-path rust/Cargo.toml --locked
+    dotnet build dotnet/Argos.Control/Argos.Control.csproj -c Release
+
+Convenience orchestrators:
+- Windows: pwsh ./argos.ps1 <command> (PowerShell 7+).
+- Linux/macOS: ./argos.sh <command> (Bash).
+
+Supported orchestrator commands: setup, doctor, build, test, run self-test, dev, release, clean, and help.
+
+## Linux capture permissions
+
+Live capture requires a Linux kernel with AF_PACKET/TPACKET_V3 support and sufficient privileges (normally root or CAP_NET_RAW). ARGOS does not automatically elevate privileges or install capabilities. Grant only the minimum required permission in a controlled environment. The current implementation captures on a named interface; promiscuous mode, hardware timestamping, fanout/worker scaling, and kernel drop telemetry are not yet exposed.
+
+## Important limitations
+
+- Windows 11 capture is not implemented yet. NDISAPI/WinpkFilter is a candidate backend, but its driver must be installed separately and its driver licensing/distribution terms must be reviewed before shipping.
+- macOS builds use the explicit unsupported capture adapter; macOS is currently a compile/orchestration validation platform, not a supported live-capture target.
+- TCP reassembly (out-of-order segments, retransmissions, overlaps, gaps, timeouts and flow eviction) is not implemented.
+- HTTP parser handles request headers only. It does not parse bodies, HTTP/2, HTTP/3, chunked bodies or reassemble TCP streams.
+- TLS parser extracts SNI only when a complete ClientHello is available in one TLS record. Fragmented TLS handshake assembly and QUIC Initial parsing are not implemented.
+- DNS parser currently returns the first question; full response/resource-record decoding, EDNS, TCP DNS and DNS-over-HTTPS are pending.
+- TLS decryption via SSLKEYLOGFILE, PCAP/PCAPNG writing, JSONL, Prometheus metrics, SIEM integrations and Windows Service hosting are not implemented.
+- No 1 Gbps line-rate/no-loss claim is made. It requires reproducible packet-rate, loss-counter, CPU, memory and duration benchmarks on specified NICs/drivers/OS builds.
 
 ## ABI
-Public contract: `include/argos/argos_abi.h`. ABI version: `0x00020000`. Public structs begin with `struct_size`; ABI mismatches fail closed. Opaque handles are allocated and released by the native library.
 
-See [architecture](docs/ARCHITECTURE.md) and [security policy](SECURITY.md).
+Public contract: include/argos/argos_abi.h. ABI version: 0x00020000. Public structures begin with struct_size; C++ types do not cross the ABI. Opaque handles are allocated and released by the native library. The capture callback's packet pointer is borrowed and valid only for the callback duration.
 
-## Cross-platform orchestrators
-
-The repository includes two convenience orchestrators aligned to the current source tree:
-
-- Windows: `pwsh ./argos.ps1 <command>` (PowerShell 7+).
-- Linux/macOS: `./argos.sh <command>` (Bash).
-
-Supported commands: `setup`, `doctor`, `build`, `test`, `run self-test`, `dev`, `release`, `clean`, and `help`. The test command builds and runs CTest, Rust unit tests, and the .NET-to-native ABI smoke test. Release stages an unsigned candidate containing the .NET single-file app and native shared library.
-
-These scripts do not install operating-system packages or drivers. Live capture, a general capture CLI, and benchmarks are not implemented; the scripts intentionally reject or omit those operations rather than report simulated success.
+See docs/ARCHITECTURE.md and SECURITY.md.
