@@ -112,8 +112,10 @@ argos_enable_sanitizers(argos_engine)
 
 if(ARGOS_BUILD_TESTS)
   enable_testing()
+  target_compile_definitions(argos_engine PRIVATE ARGOS_BUILD_TESTS=1)
 
   add_executable(argos_native_tests tests/native/test_engine.cpp)
+  target_include_directories(argos_native_tests PRIVATE tests/native)
   target_link_libraries(argos_native_tests PRIVATE argos_engine)
   add_test(NAME argos_native_tests COMMAND argos_native_tests)
   argos_enable_sanitizers(argos_native_tests)
