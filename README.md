@@ -54,7 +54,7 @@ Live capture requires a Linux kernel with AF_PACKET/TPACKET_V3 support and suffi
 
 ## Important limitations
 
-- Windows capture has an optional C11 adapter that calls the NDISAPI C exports. It is disabled by default and has not yet been compiled or exercised against a Windows 11 host/driver. Enable with CMake ARGOS_WITH_NDISAPI=ON and provide ARGOS_NDISAPI_INCLUDE_DIR (containing Common.h) and ARGOS_NDISAPI_LIBRARY (NDISAPI import library). WinpkFilter driver installation is separate; review its driver licensing/distribution terms before shipping.
+- Windows capture has an optional C11 adapter that calls the NDISAPI C exports. It is disabled by default and has not yet been compiled or exercised against a Windows 11 host/driver. Enable with CMake ARGOS_WITH_NDISAPI=ON and provide ARGOS_NDISAPI_INCLUDE_DIR (containing Common.h) and ARGOS_NDISAPI_LIBRARY (NDISAPI .lib library). WinpkFilter driver installation is separate; review its driver licensing/distribution terms before shipping.
 - macOS builds use the explicit unsupported capture adapter; macOS is currently a compile/orchestration validation platform, not a supported live-capture target.
 - TCP reassembly (out-of-order segments, retransmissions, overlaps, gaps, timeouts and flow eviction) is not implemented.
 - HTTP parser handles request headers only. It does not parse bodies, HTTP/2, HTTP/3, chunked bodies or reassemble TCP streams.
