@@ -162,14 +162,6 @@ static int32_t start_capture(
   struct argos_capture* capture = (struct argos_capture*)calloc(1, sizeof(*capture));
   if (capture == NULL) return ARGOS_STATUS_INTERNAL_ERROR;
   capture->engine = engine;
-  if (engine != NULL) {
-    const int32_t lifetime_status = argos_engine_capture_acquire_internal(engine);
-    if (lifetime_status != ARGOS_STATUS_OK) {
-      free(capture);
-      return lifetime_status;
-    }
-    capture->engine_reference_held = TRUE;
-  }
   capture->callback = callback;
   capture->user_data = user_data;
 
@@ -177,6 +169,14 @@ static int32_t start_capture(
   if (open_status != ARGOS_STATUS_OK) {
     free(capture);
     return open_status;
+  }
+  if (engine != NULL) {
+    const int32_t lifetime_status = argos_engine_capture_acquire_internal(engine);
+    if (lifetime_status != ARGOS_STATUS_OK) {
+      release_capture(capture, FALSE);
+      return lifetime_status;
+    }
+    capture->engine_reference_held = TRUE;
   }
 
   capture->event_handle = CreateEventW(NULL, FALSE, FALSE, NULL);
