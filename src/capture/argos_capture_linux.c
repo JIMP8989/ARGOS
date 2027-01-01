@@ -40,7 +40,7 @@ static void process_block(struct argos_capture* capture, uint32_t block_index) {
   uint8_t* base = (uint8_t*)capture->ring + ((size_t)block_index * capture->block_size);
   struct tpacket_block_desc* block = (struct tpacket_block_desc*)base;
   struct tpacket_hdr_v1* header = &block->hdr.bh1;
-  if (__atomic_load_n(&header->block_status, __ATOMIC_ACQUIRE) != TP_STATUS_USER) return;
+  if ((__atomic_load_n(&header->block_status, __ATOMIC_ACQUIRE) & TP_STATUS_USER) == 0) return;
 
   uint32_t offset = header->offset_to_first_pkt;
   const uint32_t packet_count = header->num_pkts;
