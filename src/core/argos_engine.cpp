@@ -94,6 +94,7 @@ int32_t decode_packet(const uint8_t* packet, uint32_t captured_length,
     if (more_fragments) out->flags |= ARGOS_PACKET_FLAG_MORE_FRAGMENTS;
     transport_offset = offset + header_length;
     if (fragment_offset != 0) {
+      out->transport_protocol = protocol;
       out->payload_offset = transport_offset;
       out->payload_length = ip_end - transport_offset;
       return ARGOS_STATUS_OK;
@@ -130,6 +131,7 @@ int32_t decode_packet(const uint8_t* packet, uint32_t captured_length,
         protocol = next;
         out->flags |= ARGOS_PACKET_FLAG_IPV6_EXTENSIONS;
         if (fragment_offset != 0) {
+          out->transport_protocol = protocol;
           out->payload_offset = transport_offset;
           out->payload_length = ip_end - transport_offset;
           return ARGOS_STATUS_OK;
