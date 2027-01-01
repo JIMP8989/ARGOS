@@ -90,7 +90,14 @@ function Invoke-Build {
  if(-not(Test-Path $Rust)){Fail "Missing Rust manifest: $Rust"}
  if(-not(Test-Path $Dotnet)){Fail "Missing .NET project: $Dotnet"}
  Step 'Building native C/C++ shared library and tests'
- Invoke-Checked cmake @('-S',$Root,'-B',$Build,'-DARGOS_BUILD_TESTS=ON')
+ $cmakeArgs=@('-S',$Root,'-B',$Build,'-DARGOS_BUILD_TESTS=ON')
+ if($IsWindows -and $env:ARGOS_WITH_NDISAPI -eq '1'){
+  if(-not $env:ARGOS_NDISAPI_INCLUDE_DIR -or -not $env:ARGOS_NDISAPI_LIBRARY){Fail 'Set ARGOS_NDISAPI_INCLUDE_DIR and ARGOS_NDISAPI_LIBRARY when ARGOS_WITH_NDISAPI=1.'}
+  $cmakeArgs += '-DARGOS_WITH_NDISAPI=ON'
+  $cmakeArgs += "-DARGOS_NDISAPI_INCLUDE_DIR=$env:ARGOS_NDISAPI_INCLUDE_DIR"
+  $cmakeArgs += "-DARGOS_NDISAPI_LIBRARY=$env:ARGOS_NDISAPI_LIBRARY"
+ }
+ Invoke-Checked cmake $cmakeArgs
  Invoke-Checked cmake @('--build',$Build,'--config',$Config,'--parallel')
  Step 'Building Rust protocol library'
  Invoke-Checked cargo @('build','--manifest-path',$Rust,'--release','--locked')
