@@ -52,6 +52,7 @@ add_library(argos_engine SHARED
   src/core/argos_engine.cpp
   src/core/argos_buffer_pool.cpp
   src/core/argos_checksum.cpp
+  src/core/argos_icmp.cpp
   ${ARGOS_CAPTURE_SOURCE}
 )
 target_include_directories(argos_engine PUBLIC
@@ -101,4 +102,11 @@ if(ARGOS_BUILD_TESTS)
   )
   target_include_directories(argos_checksum_tests PRIVATE src/core)
   add_test(NAME argos_checksum_tests COMMAND argos_checksum_tests)
+
+  add_executable(argos_icmp_tests
+    tests/native/test_icmp.cpp
+    src/core/argos_icmp.cpp
+  )
+  target_include_directories(argos_icmp_tests PRIVATE src/core)
+  add_test(NAME argos_icmp_tests COMMAND argos_icmp_tests)
 endif()
