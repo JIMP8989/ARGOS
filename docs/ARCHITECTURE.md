@@ -7,11 +7,11 @@ ARGOS is a staged network inspection pipeline. The versioned C ABI is the only s
 ```text
 NIC / NDIS or Linux packet socket
   -> C11 capture adapter
-  -> callback (borrowed packet bytes + timestamp + captured/wire lengths)
-  -> C++20 bounded L2-L4 decoder
+  -> C11 capture worker / TPACKET_V3 ring
+  -> C++20 bounded L2-L4 decoder and atomic counters
+  -> Rust static library via narrow internal C ABI (HTTP/1 / DNS / TLS SNI)
+  -> C# control plane polls counters and controls capture
   -> flow table and TCP reassembly (planned)
-  -> Rust L7 parsers (HTTP / DNS / TLS metadata)
-  -> C# control plane, policy, output and integrations
 ```
 
 ## Current platform matrix
@@ -40,12 +40,14 @@ Offsets returned in argos_packet_info are relative to the beginning of the captu
 
 ## Rust protocol layer
 
-Rust remains safe-code-only (forbid unsafe code) and dependency-free at this stage:
+The Rust crate is built as both an rlib and static library. CMake invokes Cargo and links the static library into the native engine. The internal FFI uses fixed-layout caller-owned result structures, bounded input lengths and offsets into caller-owned input buffers; it does not return Rust-owned allocations or references.
+
 - HTTP/1 request headers are parsed from byte slices without copying field data. Header bytes and count are bounded. Obsolete line folding and conflicting Content-Length/Transfer-Encoding framing are rejected.
 - DNS parser resolves a bounded first question, including compression pointers with loop/jump limits.
-- TLS parser extracts SNI from a complete ClientHello contained in one TLS record. TCP stream and multi-record handshake assembly remain upstream responsibilities and are not yet implemented.
+- TLS parser extracts SNI from a complete ClientHello contained in one TLS record.
+- C++ invokes HTTP parsing for TCP destination port 80, DNS parsing for UDP port 53 and ClientHello SNI parsing for TCP destination port 443.
 
-These parsers are not yet connected to the C++ engine through an FFI. The current C ABI is used by .NET for the native engine smoke test; Rust remains a separately tested library.
+The parser algorithms use safe Rust. Unsafe code is confined to the documented pointer/slice conversion at the C ABI boundary, with explicit input/output pointer contracts. No parser currently receives reassembled TCP streams; segmented HTTP requests and fragmented TLS ClientHello messages remain incomplete until TCP/handshake reassembly is implemented.
 
 ## Control plane
 
@@ -66,7 +68,7 @@ These parsers are not yet connected to the C++ engine through an FFI. The curren
 1. Complete and test Linux capture statistics, packet-ring overflow visibility, shutdown races and malformed ring metadata handling; validate counter semantics against controlled packet injection.
 2. Compile and test the optional Windows NDISAPI adapter against a pinned SDK/import library and a supported WinpkFilter driver on Windows 11; never silently install its driver.
 3. Add C++ IP fragment handling and a bounded TCP flow table/reassembler with explicit overlap, retransmission, gap, timeout and eviction policies.
-4. Connect Rust parsers to the engine through a reviewed stable C ABI or static-library boundary, with explicit buffer lifetime and size contracts.
+4. Expand the Rust L7 integration to reassembled TCP streams, full DNS responses/resource records, HTTP body framing and TLS handshake fragmentation.
 5. Complete DNS response/resource-record decoding, TLS handshake fragmentation and HTTP message/body framing.
 6. Add C# configuration, diagnostics, bounded orchestration, PCAPNG/JSONL and Prometheus output.
 7. Add fuzzing, sanitizer builds, property tests, packet replay tests, performance benchmarks, SBOM and signed release packaging.
