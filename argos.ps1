@@ -70,19 +70,19 @@ function Invoke-Setup {
   if(-not(Test-Path $d)){New-Item -ItemType Directory -Path $d -Force | Out-Null}
  }
  Ok 'Local directories prepared. No drivers or system packages were installed.'
- Warn 'Live packet capture is not implemented in this repository revision.'
+ if($IsLinux){Ok 'Linux AF_PACKET/TPACKET_V3 capture source is implemented; live capture requires CAP_NET_RAW.'}elseif($IsWindows){Warn 'Windows capture requires an opt-in NDISAPI build and a separately installed WinpkFilter driver.'}else{Warn 'macOS capture is not implemented.'}
 }
 function Invoke-Doctor {
  Step "OS: $([Runtime.InteropServices.RuntimeInformation]::OSDescription)"
  Step "Architecture: $([Runtime.InteropServices.RuntimeInformation]::OSArchitecture)"
  Step "PowerShell: $($PSVersionTable.PSVersion)"
  $c=Checks; $c | Format-Table -AutoSize | Out-Host
- foreach($p in @('CMakeLists.txt','include/argos/argos_abi.h','src/core/argos_engine.cpp','src/core/argos_capture_stub.c','tests/native/test_engine.cpp','rust/Cargo.toml','dotnet/Argos.Control/Argos.Control.csproj')){
+ foreach($p in @('CMakeLists.txt','include/argos/argos_abi.h','src/core/argos_engine.cpp','src/core/argos_capture_stub.c','src/capture/argos_capture_linux.c','src/capture/argos_capture_windows.c','tests/native/test_engine.cpp','rust/Cargo.toml','dotnet/Argos.Control/Argos.Control.csproj')){
   if(Test-Path (Join-Path $Root $p)){Ok $p}else{Warn "Missing: $p"}
  }
  $lib=Native-Library
  if($lib){Ok "Native library: $lib"}else{Warn 'Native library not built'}
- Warn 'Capture adapter deliberately returns ARGOS_STATUS_UNSUPPORTED; no live capture is claimed.'
+ if($IsLinux){Ok 'Linux AF_PACKET/TPACKET_V3 backend is compiled when building on Linux.'}elseif($IsWindows){Warn 'Windows backend is opt-in: configure ARGOS_WITH_NDISAPI and provide the NDISAPI SDK/import library.'}else{Warn 'macOS uses the unsupported capture adapter.'}
  if(@($c|Where-Object{-not $_.Found}).Count){Warn 'Environment is not ready for a complete build.'}
 }
 function Invoke-Build {
@@ -112,11 +112,13 @@ function Invoke-Test {
  Ok 'All implemented test suites passed.'
 }
 function Invoke-Run {
- if($ExtraArgs.Count -ne 1 -or $ExtraArgs[0] -ne 'self-test'){Fail 'Only run -- self-test is implemented. Packet capture CLI does not exist yet.'}
+ if($ExtraArgs.Count -lt 1){Fail 'Specify a control-plane command: self-test, doctor, interfaces, or capture.'}
+ $allowed=@('self-test','doctor','interfaces','capture','help','--help')
+ if($ExtraArgs[0] -notin $allowed){Fail "Unsupported control-plane command: $($ExtraArgs[0])"}
  $lib=Native-Library
  if(-not $lib){Invoke-Build; $lib=Native-Library}
  Set-NativePath $lib
- Invoke-Checked dotnet @('run','--project',$Dotnet,'--configuration',$Config,'--no-build','--','self-test')
+ Invoke-Checked dotnet @('run','--project',$Dotnet,'--configuration',$Config,'--no-build','--') + $ExtraArgs
 }
 function Invoke-Clean {
  foreach($p in @('build','dist','rust/target','dotnet/Argos.Control/bin','dotnet/Argos.Control/obj')){
@@ -148,7 +150,7 @@ ARGOS v2 PowerShell orchestrator
   doctor   Diagnose toolchains, source layout and build artifacts
   build    Build C/C++, Rust and .NET using actual repository paths
   test     Build and run native, Rust and .NET/native integration tests
-  run      Run implemented ABI test: run -- self-test
+  run      Run control-plane command: self-test, doctor, interfaces, capture
   dev      Build and run ABI test
   release  Test and stage .NET app plus native shared library
   clean    Remove generated build artifacts
