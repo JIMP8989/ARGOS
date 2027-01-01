@@ -21,15 +21,15 @@ function Fail([string]$Message) { throw $Message }
 function Step([string]$Message) { Write-Host "▶ $Message" -ForegroundColor Cyan }
 function Ok([string]$Message) { Write-Host "[PASS] $Message" -ForegroundColor Green }
 function Warn([string]$Message) { Write-Host "[WARN] $Message" -ForegroundColor Yellow }
-function Invoke-Checked([string]$Exe,[string[]]$Args) {
+function Invoke-Checked([string]$Exe,[string[]]$Arguments) {
  if (-not (Get-Command $Exe -ErrorAction SilentlyContinue)) { Fail "Required command not found: $Exe" }
- & $Exe @Args
+ & $Exe @Arguments
  if ($LASTEXITCODE -ne 0) { Fail "$Exe failed with exit code $LASTEXITCODE" }
 }
-function Check([string]$Name,[string[]]$Args=@('--version')) {
+function Check([string]$Name,[string[]]$Arguments=@('--version')) {
  if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) { return [pscustomobject]@{Name=$Name;Found=$false;Version='NOT FOUND'} }
  try {
-  $v=& $Name @Args 2>&1 | Select-Object -First 1
+  $v=& $Name @Arguments 2>&1 | Select-Object -First 1
   if ($LASTEXITCODE -ne 0) { return [pscustomobject]@{Name=$Name;Found=$false;Version='FAILED'} }
   return [pscustomobject]@{Name=$Name;Found=$true;Version="$v"}
  } catch { return [pscustomobject]@{Name=$Name;Found=$false;Version='FAILED'} }
