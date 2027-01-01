@@ -63,6 +63,7 @@ private:
         bool has_final_length{false};
         std::uint64_t first_seen_ms{0};
     };
+    [[nodiscard]] static ReassemblyConfig validate_config(const ReassemblyConfig&);
     [[nodiscard]] std::size_t find_context(const FragmentKey&) const noexcept;
     [[nodiscard]] std::size_t find_free_context() const noexcept;
     [[nodiscard]] bool valid_key(const FragmentKey&) const noexcept;

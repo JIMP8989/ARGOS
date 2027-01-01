@@ -25,7 +25,7 @@ The output is the reassembled fragmentable payload, not a reconstructed IP packe
 
 ## Resource and time bounds
 
-At construction the configured memory budget is checked against payload arena capacity plus context and interval metadata. Each interval vector is reserved up front; add() does not allocate. Capacity exhaustion returns ResourceLimit; active contexts are not silently evicted. Expiration is measured from the first fragment and requires a monotonic millisecond timestamp supplied by the caller. The default timeout is 60 seconds.
+At construction the configured memory budget is checked before the BufferPool allocates its arena. The estimate includes aligned payload blocks, context and interval metadata, and BufferPool per-slot ownership arrays. Each interval vector is reserved up front; add() does not allocate. Capacity exhaustion returns ResourceLimit; active contexts are not silently evicted. Expiration is measured from the first fragment and requires a monotonic millisecond timestamp supplied by the caller. The default timeout is 60 seconds.
 
 ## Integration gates
 

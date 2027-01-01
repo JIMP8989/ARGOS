@@ -16,11 +16,12 @@ bool end_ok(std::uint32_t offset, std::size_t length, std::uint32_t& end) noexce
     end = offset + static_cast<std::uint32_t>(length); return true;
 }
 }
-IpReassembler::IpReassembler(const ReassemblyConfig& c)
-    : config_(c), pool_(c.max_datagram_size, c.max_contexts) {
+ReassemblyConfig IpReassembler::validate_config(const ReassemblyConfig& c) {
+    // Validate the budget BEFORE constructing BufferPool: member initializers
+    // execute before the constructor body, so validation there would be too late.
     if (!c.max_contexts || !c.max_datagram_size || !c.max_fragments_per_datagram || !c.timeout_ms)
         throw std::invalid_argument("IpReassembler: limits must be non-zero");
-    std::size_t payload=0, ranges=0, metadata=0, aligned_block=0;
+    std::size_t payload=0, ranges=0, metadata=0, aligned_block=0, per_context=0;
     const std::size_t alignment=alignof(std::max_align_t);
     if (c.max_datagram_size > std::numeric_limits<std::size_t>::max()-(alignment-1))
         throw std::length_error("IpReassembler: aligned block size overflow");
@@ -28,14 +29,24 @@ IpReassembler::IpReassembler(const ReassemblyConfig& c)
     if (!multiply_ok(c.max_contexts,aligned_block,payload) ||
         !multiply_ok(c.max_fragments_per_datagram,sizeof(Range),ranges) ||
         ranges > std::numeric_limits<std::size_t>::max()-sizeof(Context) ||
-        !multiply_ok(c.max_contexts,sizeof(Context)+ranges,metadata) ||
+        ranges+sizeof(Context) > std::numeric_limits<std::size_t>::max()-
+            (sizeof(std::size_t)+sizeof(std::uint8_t)+sizeof(std::uint64_t)))
+        throw std::length_error("IpReassembler: metadata size overflow");
+    // Include BufferPool's per-slot free-index, allocation and generation arrays.
+    per_context=sizeof(Context)+ranges+sizeof(std::size_t)+sizeof(std::uint8_t)+sizeof(std::uint64_t);
+    if (!multiply_ok(c.max_contexts,per_context,metadata) ||
         payload > c.max_memory_bytes || metadata > c.max_memory_bytes-payload)
         throw std::length_error("IpReassembler: memory budget exceeded");
+    return c;
+}
+IpReassembler::IpReassembler(const ReassemblyConfig& c)
+    : config_(validate_config(c)),
+      pool_(config_.max_datagram_size, config_.max_contexts) {
     // Reserve every interval vector now: add() performs no dynamic allocation.
-    contexts_.reserve(c.max_contexts);
-    for (std::size_t i=0;i<c.max_contexts;++i) {
+    contexts_.reserve(config_.max_contexts);
+    for (std::size_t i=0;i<config_.max_contexts;++i) {
         contexts_.emplace_back();
-        contexts_.back().ranges.reserve(c.max_fragments_per_datagram);
+        contexts_.back().ranges.reserve(config_.max_fragments_per_datagram);
     }
 }
 IpReassembler::~IpReassembler() {
