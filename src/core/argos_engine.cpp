@@ -204,8 +204,10 @@ extern "C" int32_t ARGOS_CALL argos_engine_create(const argos_engine_config* con
     return ARGOS_STATUS_INVALID_ARGUMENT;
   if (config->abi_version != ARGOS_ABI_VERSION) return ARGOS_STATUS_UNSUPPORTED;
   const uint32_t max_flows = std::clamp(config->max_flows, 1u, 1'000'000u);
-  auto* engine = new (std::nothrow) argos_engine{max_flows, config->flags};
+  auto* engine = new (std::nothrow) argos_engine{};
   if (engine == nullptr) return ARGOS_STATUS_INTERNAL_ERROR;
+  engine->max_flows = max_flows;
+  engine->flags = config->flags;
   *out_engine = engine;
   return ARGOS_STATUS_OK;
 }
