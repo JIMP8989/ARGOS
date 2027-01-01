@@ -58,3 +58,26 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - run: dotnet build dotnet/Argos.Control/Argos.Control.csproj --configuration Release
+
+  powershell-orchestrator:
+    name: PowerShell orchestrator (windows-latest)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Validate PowerShell syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("argos.ps1", [ref]$tokens, [ref]$errors) > $null
+          if ($errors.Count -gt 0) { $errors | Format-List; exit 1 }
+      - name: Run PowerShell orchestrator test suite
+        shell: pwsh
+        run: ./argos.ps1 test
+      - name: Verify control-plane interface command
+        shell: pwsh
+        run: ./argos.ps1 run interfaces
