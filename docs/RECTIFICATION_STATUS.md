@@ -1,38 +1,39 @@
 # ARGOS — Estado de rectificación técnica
 
-**Corte:** 2027-01-01 21:05 UTC  
-**Main verificado antes de esta actualización:** `3d3e6f06f3a6d845a30de3eaf89f8c2dcec0665c`  
-**Fuente de verdad de capacidades:** `docs/IMPLEMENTATION_CATALOG.md`.  
-**Política del propietario:** trabajar e integrar únicamente en `main`.
+**Corte:** 2027-01-01 21:24 UTC  
+**Commit de código verificado:** `ae7fc8ec2fbe89c673efeb542b6c03ab271a4472`  
+**Rama canónica:** `main`  
+**Visibilidad del repositorio:** pública  
+**Fuente de verdad de capacidades:** `docs/IMPLEMENTATION_CATALOG.md`.
 
 ## Resumen ejecutivo
 
-La consolidación de contenido está realizada: PR #2–#9, #11 y #12 están MERGED en `main`; PR #10 fue cerrado como supersedido. No se declara ningún test PASS por el mero hecho de haber fusionado código.
+La consolidación está realizada: PR #2–#9, #11 y #12 están MERGED en `main`; PR #10 fue cerrada como supersedida. No hay PRs abiertas.
 
-**CI continúa bloqueada antes de ejecutar los jobs.** Los runs #226–#231 observados terminan FAILURE en los ocho jobs; en #226–#231 los jobs reportan `runner_id: 0`, `runner_name: ""` y `steps: []`. En el run #231 los ocho jobs terminaron sin ejecutar pasos. El workflow `.github/workflows/ci.yml` figura activo y usa labels estándar. La API de logs no proporciona contenido utilizable (en consultas previas devolvió 404 `BlobNotFound`).
+**CI: PASS — 8/8 jobs** en [run #238](https://github.com/JIMP8989/ARGOS/actions/runs/53201671379), ejecutado sobre `ae7fc8ec2fbe89c673efeb542b6c03ab271a4472`. Los ocho jobs terminaron `success`, con cero pasos fallidos.
 
-El repositorio es personal, no pertenece a una organización. Por tanto, una política de runners de organización no explica directamente este caso. La evidencia disponible no distingue cuota/billing de restricciones de Actions a nivel de cuenta o repositorio. **Causa raíz: NO IDENTIFICADA.** No atribuir el fallo al código ni afirmar que la cuota está agotada.
+El bloqueo anterior ocurrió antes de asignar runners: jobs con `runner_id=0` y `steps=[]`. Tras cambiar el repositorio a público y reintentar, GitHub asignó runners y ejecutó los pasos. Esto confirma que el bloqueo de ejecución dejó de reproducirse en el repositorio público; no demuestra el saldo exacto de facturación/minutos de la cuenta.
 
 ## Estado de hallazgos
 
 | ID | Estado | Evidencia y límite |
 |---|---|---|
-| ARG-001 | CI PRE-RUNNER, CAUSA NO IDENTIFICADA | Runs #226–#231: ocho jobs FAILURE, cero steps, runner_id 0. Verificadores locales integrados; ejecución en HP OMEN NOT RUN. |
-| ARG-002 | MITIGADO — NOT VERIFIED | Transparencia NDISAPI integrada. Captura Windows real, SDK, driver y hardware NOT VERIFIED. |
-| ARG-003 | DISEÑO DOCUMENTADO | `docs/TCP_REASSEMBLY_DESIGN.md` integrado. TCP reassembly, FlowKey y tests siguen PLANNED / NOT IMPLEMENTED. |
+| ARG-001 | PASS — CI OPERATIVA | Run #238: 8/8 jobs PASS sobre el SHA indicado. |
+| ARG-002 | MITIGADO — NDISAPI NOT VERIFIED | Transparencia integrada. Captura Windows real, SDK, driver WinpkFilter y hardware NOT VERIFIED. |
+| ARG-003 | DISEÑO DOCUMENTADO | `docs/TCP_REASSEMBLY_DESIGN.md` integrado. TCP reassembly y Flow Manager siguen NOT IMPLEMENTED. |
 | ARG-004 | NOT IMPLEMENTED | Flow Manager sigue PLANNED. |
 | ARG-005 | PARCIAL / DEMO | Studio continúa en modo demo/mock, sin API real. |
-| ARG-006 | DISEÑO DOCUMENTADO | `docs/LINUX_CAPTURE_MODES_DESIGN.md` integrado. Flags, BPF y parser siguen NOT IMPLEMENTED; captura física NOT RUN. |
-| ARG-007 | PARCIAL | IP reassembly existe aislado; integración al decoder NOT IMPLEMENTED. |
-| ARG-008 | PARCIAL | Checksum e ICMP existen aislados; integración al pipeline NOT IMPLEMENTED. |
-| ARG-009 | MERGED — NOT RUN | Regresión de fragmentos IPv4/IPv6 integrada; CMake/CTest NOT RUN. |
-| ARG-010 | CÓDIGO INTEGRADO — NOT RUN | Reference guard, `argos_engine_try_destroy`, hooks de captura y test sintético integrados. CMake/CTest NOT RUN; no declarar VERIFIED/ACCEPTED. |
+| ARG-006 | DISEÑO DOCUMENTADO | `docs/LINUX_CAPTURE_MODES_DESIGN.md` integrado. Modos configurables y BPF siguen NOT IMPLEMENTED. |
+| ARG-007 | PARCIAL | IP reassembly existe aislado; integración completa al decoder NOT IMPLEMENTED. |
+| ARG-008 | PARCIAL | Checksum e ICMP existen aislados; integración completa al pipeline NOT IMPLEMENTED. |
+| ARG-009 | MERGED — TESTED | CMake/build y CTest PASS en Ubuntu y Windows; 5/5 pruebas en cada plataforma. |
+| ARG-010 | IMPLEMENTADO — TEST SINTÉTICO PASS | Guard de ciclo de vida, `argos_engine_try_destroy` y hooks de captura integrados. Suite nativa PASS en Ubuntu y Windows; la prueba sintética no sustituye validación de captura física/concurrencia de hardware. |
 | ARG-011 | NOT IMPLEMENTED | No existe Flow Manager ni deduplicación por flujo. |
-| ARG-012 | MERGED — NOT RUN | Contrato JSON/.NET integrado; build y pruebas .NET NOT RUN. |
-| ARG-013 | DOCUMENTACIÓN MERGED | Documentación y estrategia integradas; grep de aceptación NOT RUN. |
-| ARG-014 | BLOCKED EN SANDBOX | npm offline devolvió ENOTCACHED; no demuestra defecto del proyecto. No se fabricó lockfile. |
+| ARG-012 | MERGED — TESTED | .NET build y contrato JSON PASS; smoke test ABI .NET–nativa PASS en orquestadores. |
+| ARG-013 | DOCUMENTACIÓN MERGED | Documentación integrada; grep automatizado de aceptación NOT RUN. |
+| ARG-014 | CI PASS / SANDBOX OFFLINE LIMIT | Instalación npm y build de Studio PASS en runner GitHub. El error ENOTCACHED anterior era del sandbox offline, no prueba defecto del proyecto. |
 | ARG-015 | NOT IMPLEMENTED | SBOM, firma y provenance pendientes. |
-| ARG-016 | MERGED — NOT RUN | `/dist/` ignorado en Git; `git check-ignore` NOT RUN. |
+| ARG-016 | MERGED — NOT VERIFIED | `/dist/` añadido a Git ignore; `git check-ignore` NOT RUN. |
 | ARG-017 | NOT IMPLEMENTED | Benchmark reproducible pendiente. |
 | ARG-018 | NOT IMPLEMENTED | Fuzzing integrado en CI pendiente. |
 
@@ -41,38 +42,38 @@ El repositorio es personal, no pertenece a una organización. Por tanto, una pol
 - PR #2–#6: MERGED previamente por el propietario.
 - PR #7 (verificadores locales), #8 (diseño TCP), #9 (diseño de captura Linux), #11 (ARG-010) y #12 (actualización documental): MERGED por el propietario.
 - PR #10: CLOSED sin merge; supersedida por PR #11.
+- PRs abiertas: ninguna.
 
-La fusión de PRs integra el contenido en `main`, pero no equivale a pruebas ejecutadas ni a aceptación técnica.
+La fusión integra contenido en `main`; la aceptación de cada capacidad se determina por sus pruebas y límites, no por el estado de la PR.
 
-## Evidencia CI reciente
+## Evidencia CI — run #238
 
-| Run | Evento / referencia | Resultado |
+| Job | Resultado | Alcance comprobado |
 |---|---|---|
-| #226 | PR #12 | 8 jobs FAILURE; 0 steps; runner_id 0 |
-| #227 | push main tras PR #7 | 8 jobs FAILURE; 0 steps; runner_id 0 |
-| #228 | push main tras PR #8 | 8 jobs FAILURE; 0 steps; runner_id 0 |
-| #229 | push main tras PR #9 | 8 jobs FAILURE; 0 steps; runner_id 0 |
-| #230 | push main tras PR #11 | 8 jobs FAILURE; 0 steps; runner_id 0 |
-| #231 | push main tras PR #12 | 8 jobs FAILURE; 0 steps; runner_id 0 |
+| Rust | PASS | `cargo test --manifest-path rust/Cargo.toml --locked` |
+| Bash orchestrator (Ubuntu) | PASS | Build C/C++/Rust/.NET, CTest 5/5, Rust 13 tests y smoke test ABI |
+| ARGOS Studio | PASS | `npm install`, TypeScript check y Vite production build |
+| .NET control plane | PASS | .NET 8 build y contrato JSON |
+| Bash orchestrator (macOS) | PASS | Build, CTest 5/5, Rust 13 tests y smoke test ABI |
+| PowerShell orchestrator (Windows) | PASS | Sintaxis, build, CTest 5/5, Rust 13 tests, .NET/ABI y comando `interfaces` |
+| Native (Windows) | PASS | CMake configure/build y CTest 5/5 |
+| Native (Ubuntu) | PASS | CMake configure/build y CTest 5/5 |
 
-No reintentar en bucle: los jobs no alcanzan un runner. La siguiente evidencia decisiva es el mensaje literal de GitHub en la UI autenticada o la comprobación de Settings → Actions → General y Billing.
+El smoke test informó ABI `0x00020000` y layouts: EngineConfig=16, CaptureConfig=20, PacketInfo=68, EngineStats=112, CaptureStats=48.
 
-## Verificación pendiente
+## Verificación pendiente / límites
 
-Los comandos siguientes son criterios de ejecución, no resultados:
+Los siguientes puntos siguen fuera de lo que demuestra el run #238:
 
-```powershell
-pwsh -NoProfile -File scripts/verify-local.ps1
-```
+- Ejecución de los verificadores en el HP OMEN del propietario: NOT RUN.
+- NDISAPI/WinpkFilter, driver instalado y captura Windows física: NOT VERIFIED.
+- Captura física Linux con permisos/capacidades reales: NOT RUN.
+- Rendimiento sostenido 1 Gbps, latencia p99 y consumo RSS: NOT MEASURED.
+- TCP stream reassembly, Flow Manager, fuzzing y benchmarks: NOT IMPLEMENTED.
+- `git check-ignore` para `/dist/` y grep de aceptación ARG-013: NOT RUN.
 
-```sh
-bash scripts/verify-local.sh
-```
+La suite CTest valida las pruebas nativas existentes; no certifica captura física, compatibilidad de drivers ni rendimiento de producción.
 
-La suite cubre CMake configure/build, CTest, Cargo, .NET, el contrato .NET y Studio. No valida captura física, NDISAPI, pérdidas de paquetes ni rendimiento 1 Gbps. Los scripts registran logs y resumen; deben ejecutarse sobre el SHA exacto de `main`.
+## Limpieza de ramas
 
-## Entorno y límites
-
-- El HP OMEN del propietario no es accesible desde esta sesión.
-- No se han ejecutado CMake/CTest, Cargo, .NET, npm build ni captura física en el host.
-- No se declara ningún PASS sin comando literal, SHA, entorno, salida y código de salida.
+Las siete refs remotas restantes fueron auditadas frente al árbol actual de `main` y están listas para eliminarse sin perder contenido vigente. La eliminación física no se ha ejecutado desde esta conexión porque la integración GitHub disponible no expone la operación de borrar ramas. La lista exacta está en `docs/MAIN_CONSOLIDATION.md`.

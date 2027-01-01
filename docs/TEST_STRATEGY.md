@@ -34,11 +34,31 @@ Toda evidencia debe incluir commit SHA exacto, OS y versión, compilador/runtime
 
 ASan+UBSan y TSan se ejecutan en configuraciones separadas. No afirmar TSan disponible en Windows ni mezclar TSan con ASan. El soporte real depende del compilador, runtime y host.
 
-## Estado de ejecución
+## Estado verificado — run #238
 
-Los runs #226–#231 terminaron FAILURE en los ocho jobs. En todos los jobs inspeccionados: `runner_id=0`, `runner_name=""`, `steps=[]`. El workflow está activo y usa labels estándar. La causa raíz no está identificada; no hay evidencia que permita atribuirlo a billing, permisos o código. La API de logs no proporcionó contenido utilizable.
+**Commit:** `ae7fc8ec2fbe89c673efeb542b6c03ab271a4472`  
+**Resultado global:** PASS, 8/8 jobs. [Ejecución](https://github.com/JIMP8989/ARGOS/actions/runs/53201671379)
 
-PR #2–#9, #11 y #12 están MERGED en main; PR #10 está cerrada como supersedida. Ninguna de esas fusiones convierte NOT RUN en PASS.
+- Native Ubuntu: configure/build y CTest 5/5 PASS.
+- Native Windows: configure/build y CTest 5/5 PASS.
+- Rust: Cargo tests PASS.
+- Bash orchestrator Ubuntu y macOS: build C/C++/Rust/.NET, CTest 5/5, 13 tests Rust y ABI smoke test PASS en ambos.
+- PowerShell orchestrator Windows: parser, build, CTest 5/5, 13 tests Rust, ABI smoke test y comando `interfaces` PASS.
+- .NET control plane: build y contrato JSON PASS.
+- ARGOS Studio: instalación, TypeScript check y build de producción PASS.
+
+Los runs anteriores con `runner_id=0` y `steps=[]` no alcanzaban un runner. Tras hacer público el repositorio y reintentar, GitHub asignó runners; el run #238 ejecutó todos los jobs. No se afirma un saldo concreto de minutos ni una causa de billing confirmada.
+
+## Límites de aceptación
+
+El run #238 no demuestra:
+- NDISAPI/WinpkFilter ni captura Windows física.
+- Captura Linux con permisos/capacidades reales.
+- Rendimiento sostenido 1 Gbps, latencia p99 o RSS bajo carga.
+- TCP reassembly, Flow Manager, fuzzing o benchmarks.
+- Ejecución de los scripts locales en el HP OMEN.
+
+La prueba sintética de lifecycle y CTest PASS no sustituyen pruebas de integración de captura física, estrés y concurrencia con dispositivos reales.
 
 ## Verificación local integral
 
@@ -56,4 +76,4 @@ Linux/macOS:
 bash scripts/verify-local.sh
 ```
 
-Los scripts no prueban captura física, NDISAPI ni rendimiento 1 Gbps. CTest y Studio deben quedar BLOCKED si falla su prerrequisito; no deben ejecutarse sobre artefactos obsoletos. La ejecución en HP OMEN continúa NOT RUN.
+La ejecución en HP OMEN continúa NOT RUN. No confundir CI en runners GitHub con validación en el equipo físico del propietario.

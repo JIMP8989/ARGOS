@@ -6,57 +6,60 @@ Fecha de auditoría: 2027-01-01
 
 `main` es la única rama canónica para desarrollo, integración, documentación y CI. Los cambios futuros deben publicarse directamente en `main`. No crear ramas de trabajo ni pull requests para el flujo ordinario.
 
-## Auditoría comparativa
+## Consolidación ARGOS
 
-Se comparó `main` contra `work/argos-v2-foundation` mediante el comparador de GitHub y la lectura directa de los archivos relevantes.
+PR #2–#9, #11 y #12 están MERGED en `main`; PR #10 está cerrada como supersedida. No hay PRs abiertas.
 
-- Resultado de comparación de refs: divergente, con 91 commits exclusivos reportados para la rama histórica y 15 para `main`. Este conteo describe historial de commits, no demuestra por sí solo contenido funcional ausente.
-- Los archivos de implementación revisados fueron idénticos entre ambas referencias: `CMakeLists.txt`, `include/argos/argos_abi.h`, `src/core/argos_engine.cpp`, `rust/src/lib.rs`, `dotnet/Argos.Control/Program.cs`, `docs/ARCHITECTURE.md` y `tests/native/test_engine.cpp`.
-- `README.md` de `main` contiene todas las líneas no vacías presentes en la versión de la rama histórica, además de la documentación de ARGOS Studio y su estado real de integración.
-- `.github/workflows/ci.yml` de `main` contiene todas las líneas no vacías presentes en la versión histórica, además del job de compilación de Studio.
-
-## Consolidación ARGOS (2027-01-01)
-
-El propietario confirmó la integración en `main` de PR #2–#9, #11 y #12. PR #10 quedó cerrada sin merge y supersedida por #11. Los cambios incluyen:
-
+Los cambios consolidados incluyen:
 - ARG-009, ARG-012, ARG-013 y ARG-016, además de la transparencia sobre NDISAPI.
 - Scripts de verificación local Windows/Unix.
 - Diseños documentales de TCP reassembly y modos de captura Linux; ambos siguen sin implementación.
-- Protección del ciclo de vida engine/capture y test sintético de ARG-010; CMake/CTest NOT RUN.
+- Protección del ciclo de vida engine/capture y test sintético de ARG-010.
 - Estado de rectificación y estrategia de pruebas.
 
-Los scripts locales se ajustan para bloquear CTest cuando falle configure/build y para bloquear el build de Studio cuando falle la instalación de dependencias. La CI sigue sin causa raíz identificada: los runs #226–#231 terminan FAILURE antes de ejecutar steps, con runner_id 0 en los jobs inspeccionados. No declarar PASS ni aceptación física.
+## Correcciones verificadas directamente en main
 
-## Resultado de contenido
+Los siguientes defectos se corrigieron directamente en `main`, sin crear ramas:
+- Inicialización de `argos_engine`: zero-initialization y asignación explícita de configuración para cumplir `-Werror=missing-field-initializers`.
+- Studio: parámetro de callback no utilizado eliminado y estado `checkingApi` pasado correctamente a Settings.
+- Enlace MSVC de Rust staticlib: dependencias Windows explícitas `ws2_32`, `userenv`, `ntdll`, `kernel32` y `synchronization`.
+- Orquestador PowerShell: comprobación de disponibilidad de herramientas separada de la comprobación de exit code de comandos de build/test.
 
-En los archivos comparados no se identificó contenido textual exclusivo de la rama histórica que falte en `main`. Por tanto, no se realizó una fusión adicional ni se sobrescribieron archivos: el contenido funcional inspeccionado ya está consolidado en `main`, y las versiones actuales de README y CI en `main` son superset de las históricas.
+## CI verificada
 
-## Estado de la rama histórica
+Run #238: PASS, 8/8 jobs, sobre commit de código `ae7fc8ec2fbe89c673efeb542b6c03ab271a4472`.
+- Native Ubuntu y Windows: configure/build y CTest 5/5 PASS.
+- Bash orchestrator Ubuntu y macOS: suites completas PASS (CTest 5/5, 13 tests Rust y ABI smoke test).
+- PowerShell orchestrator Windows: suite y comando `interfaces` PASS.
+- Rust, .NET/contrato JSON y Studio production build: PASS.
 
-La referencia remota `work/argos-v2-foundation` todavía existe. El conector GitHub utilizado para esta auditoría no expone una operación de borrado de referencias/ramas, por lo que su eliminación no se declara realizada. Su contenido no debe usarse como fuente canónica.
+[Ejecución CI #238](https://github.com/JIMP8989/ARGOS/actions/runs/53201671379)
 
-## Verificación y límites
+La actualización documental actual se realiza en un commit separado con `[skip ci]` para no consumir otra ejecución completa: no modifica código ni invalida la evidencia del commit de código verificado.
 
-- PASS: lectura de las dos referencias para los archivos enumerados.
-- PASS: comparación de contenido de los siete archivos de implementación/documentación enumerados.
-- PASS: comprobación de que las líneas no vacías del README y CI históricos están incluidas en las versiones de `main`.
-- NOT RUN: compilación integral, pruebas automatizadas y validación de runtime.
-- NOT DONE: eliminación de la rama remota histórica.
+## Límites técnicos
+
+- NDISAPI/WinpkFilter y captura Windows física: NOT VERIFIED.
+- Captura Linux física: NOT RUN.
+- TCP reassembly y Flow Manager: NOT IMPLEMENTED.
+- Modos de captura Linux: diseño documentado, no implementado.
+- Benchmarks 1 Gbps, p99 y RSS: NOT MEASURED.
+- Ejecución en HP OMEN: NOT RUN.
+
+## Auditoría de ramas remotas
+
+No hay PRs abiertas. Las siete refs remotas restantes se compararon con el árbol actual de `main`:
+
+- `docs/ARG-013-align-capability-documentation`: dos commits exclusivos de documentación antigua, sustituidos por documentos actuales en main.
+- `fix/ARG-002-mark-windows-capture-unverified`: commits contenidos en main.
+- `fix/ARG-009-fragment-protocol-metadata`: commits contenidos en main.
+- `fix/ARG-010-engine-capture-lifetime`: 13 commits exclusivos de una versión anterior de ARG-010; implementación y test actuales de PR #11 están en main.
+- `fix/ARG-012-json-capture-output`: commits contenidos en main.
+- `fix/ARG-016-ignore-root-dist`: commits contenidos en main.
+- `work/argos-v2-foundation`: 22 rutas representadas en main; contenido histórico sustituido por versiones actuales.
+
+**Resultado:** las siete ramas están listas para eliminarse sin perder contenido vigente. La eliminación física NO está ejecutada: las herramientas GitHub disponibles en esta sesión no exponen una operación para borrar refs. No afirmar que las ramas ya fueron eliminadas.
 
 ## Regla permanente
 
-Toda nueva modificación debe apuntar explícitamente a `main`. No crear ramas paralelas ni PRs de trabajo. Antes de incorporar una referencia histórica, comparar su contenido y conservar solo información nueva que no exista en `main`.
-
-## Limpieza de ramas — AUDITADA, LISTA PARA ELIMINAR
-
-Las PRs #2–#9, #11 y #12 están MERGED; PR #10 está cerrada como supersedida. No hay PRs abiertas. Se inspeccionaron las siete refs remotas restantes frente a `main`:
-
-- `fix/ARG-002-mark-windows-capture-unverified`: todos sus commits están contenidos en main.
-- `fix/ARG-009-fragment-protocol-metadata`: todos sus commits están contenidos en main.
-- `fix/ARG-012-json-capture-output`: todos sus commits están contenidos en main.
-- `fix/ARG-016-ignore-root-dist`: todos sus commits están contenidos en main.
-- `docs/ARG-013-align-capability-documentation`: sus dos commits exclusivos son documentación antigua; los documentos actuales de main los sustituyen.
-- `fix/ARG-010-engine-capture-lifetime`: sus 13 commits exclusivos corresponden a una versión anterior de ARG-010; el guard y test actuales de PR #11 están en main. La rama conserva una versión antigua de `argos_engine_destroy` y una aserción de contadores obsoleta.
-- `work/argos-v2-foundation`: sus 22 rutas existen en main; el contenido de la rama es una versión anterior, con documentación y aserciones reemplazadas por el estado actual. No se encontró archivo exclusivo de esa rama.
-
-**Resultado:** las siete ramas restantes están listas para eliminarse sin perder contenido vigente del árbol de trabajo. La eliminación de refs NO está ejecutada: las herramientas GitHub disponibles en esta sesión no exponen borrar ramas. Las ramas de PR #7–#9, #11 y #12 ya no aparecen en el listado remoto.
+Toda nueva modificación debe apuntar explícitamente a `main`. No crear ramas paralelas ni PRs de trabajo. Antes de incorporar una referencia histórica, comparar contenido y conservar únicamente lo nuevo y vigente.
