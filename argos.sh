@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 IFS=$'\n\t'
 ARGOS_VERSION="2.0.0"
-ROOT="$(cd -- "$(dirname -- "\${BASH_SOURCE[0]}")" && pwd -P)"
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 BUILD_DIR="$ROOT/build"
 DIST_DIR="$ROOT/dist"
 RUST_MANIFEST="$ROOT/rust/Cargo.toml"
@@ -56,8 +56,8 @@ set_native_path() {
   [[ -f "$library" ]] || die "Native library does not exist: $library"
   directory="$(cd -- "$(dirname -- "$library")" && pwd -P)"
   case "$(uname -s)" in
-    Linux) export LD_LIBRARY_PATH="$directory\${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
-    Darwin) export DYLD_LIBRARY_PATH="$directory\${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" ;;
+    Linux) export LD_LIBRARY_PATH="$directory${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
+    Darwin) export DYLD_LIBRARY_PATH="$directory${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" ;;
   esac
 }
 check_toolchain() {
@@ -65,7 +65,7 @@ check_toolchain() {
   for tool in cmake ctest cargo rustc dotnet cc c++; do
     if command -v "$tool" >/dev/null 2>&1; then
       version="$("$tool" --version 2>&1 | head -n 1 || true)"
-      ok "$tool: \${version:-available}"
+      ok "$tool: ${version:-available}"
     else
       err "$tool: NOT FOUND"; missing=1
     fi
@@ -213,7 +213,7 @@ packet decoding, TCP reassembly, flow tracking and protocol analyzers.
 HELP
 }
 main() {
-  local command="\${1:-help}"
+  local command="${1:-help}"
   if (($# > 0)); then shift; fi
   case "$command" in
     setup) cmd_setup "$@" ;;
