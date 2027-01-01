@@ -52,4 +52,6 @@
 .skeleton-inline{width:13px;height:13px;border-radius:50%}
 @keyframes skeleton-shimmer{100%{transform:translateX(100%)}}
 button:disabled{cursor:progress;opacity:.72}
-:root{--argos-chart-grid:#263244;--argos-chart-axis:#8190a5;--argos-chart-tooltip:#101622;--argos-chart-border:#344255}
+:root{--argos-chart-grid:#263244;--argos-chart-axis:#8190a5;--argos-chart-tooltip:#101622;--argos-chart-border:#344255;--argos-chart-inbound:#37d6e8;--argos-chart-outbound:#818cf8}
+
+.topbar{background:rgba(11,16,25,.86);backdrop-filter:blur(18px) saturate(135%)}
