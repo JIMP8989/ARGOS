@@ -105,7 +105,8 @@ cmd_doctor() {
   step 'Repository layout'
   local path
   for path in CMakeLists.txt include/argos/argos_abi.h src/core/argos_engine.cpp \
-    src/core/argos_capture_stub.c src/capture/argos_capture_linux.c \\\n    src/capture/argos_capture_windows.c tests/native/test_engine.cpp rust/Cargo.toml \\
+    src/core/argos_capture_stub.c src/capture/argos_capture_linux.c \
+    src/capture/argos_capture_windows.c tests/native/test_engine.cpp rust/Cargo.toml \
     dotnet/Argos.Control/Argos.Control.csproj; do
     if [[ -f "$ROOT/$path" ]]; then ok "$path"; else warn "Missing: $path"; fi
   done
