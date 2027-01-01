@@ -71,6 +71,8 @@ El propietario fusionó PR #2–#6 mientras los checks seguían sin ejecución o
 | #219 | main tras merge PR #6 | 8 jobs FAILURE; 0 steps; runner_id 0 |
 | #220 | PR #11 (ARG-010 sobre main actual) | 8 jobs FAILURE; 0 steps; runner_id 0 |
 | #221 | PR #12 (estado documental) | 8 jobs FAILURE; 0 steps; runner_id 0 |
+| #222 | PR #12 (estado documental actualizado) | 8 jobs FAILURE; 0 steps; runner_id 0 |
+| #223 | PR #7 (scripts locales actualizados) | 8 jobs FAILURE; 0 steps; runner_id 0 |
 
 La causa raíz de CI sigue sin identificar. No se reintenta en bucle. No se etiqueta como defecto del repositorio ni como bloqueo externo confirmado.
 
