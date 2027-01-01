@@ -27,12 +27,18 @@ function Invoke-Checked([string]$Exe,[string[]]$Arguments) {
  if ($LASTEXITCODE -ne 0) { Fail "$Exe failed with exit code $LASTEXITCODE" }
 }
 function Check([string]$Name,[string[]]$Arguments=@('--version')) {
- if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) { return [pscustomobject]@{Name=$Name;Found=$false;Version='NOT FOUND'} }
+ $command = Get-Command $Name -ErrorAction SilentlyContinue
+ if (-not $command) { return [pscustomobject]@{Name=$Name;Found=$false;Version='NOT FOUND'} }
  try {
-  $v=& $Name @Arguments 2>&1 | Select-Object -First 1
-  if ($LASTEXITCODE -ne 0) { return [pscustomobject]@{Name=$Name;Found=$false;Version='FAILED'} }
+  $v = & $command.Source @Arguments 2>&1 | Select-Object -First 1
+  if ([string]::IsNullOrWhiteSpace("$v")) { $v = $command.Source }
   return [pscustomobject]@{Name=$Name;Found=$true;Version="$v"}
- } catch { return [pscustomobject]@{Name=$Name;Found=$false;Version='FAILED'} }
+ } catch {
+  # Discovery is the prerequisite check; the actual build/test step validates
+  # process exit codes. A version probe failure must not misreport an installed
+  # executable as missing.
+  return [pscustomobject]@{Name=$Name;Found=$true;Version=$command.Source}
+ }
 }
 function Checks {
  $c=@((Check cmake),(Check ctest),(Check cargo),(Check rustc),(Check dotnet))

@@ -97,9 +97,14 @@ set_target_properties(argos_engine PROPERTIES
 )
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_link_libraries(argos_engine PRIVATE dl m rt util)
-elseif(WIN32 AND ARGOS_WITH_NDISAPI)
-  target_include_directories(argos_engine PRIVATE "${ARGOS_NDISAPI_INCLUDE_DIR}")
-  target_link_libraries(argos_engine PRIVATE "${ARGOS_NDISAPI_LIBRARY}")
+elseif(WIN32)
+  # Rust's MSVC static library references Windows system APIs that must be
+  # resolved by the final native shared-library link.
+  target_link_libraries(argos_engine PRIVATE ws2_32 userenv ntdll kernel32)
+  if(ARGOS_WITH_NDISAPI)
+    target_include_directories(argos_engine PRIVATE "${ARGOS_NDISAPI_INCLUDE_DIR}")
+    target_link_libraries(argos_engine PRIVATE "${ARGOS_NDISAPI_LIBRARY}")
+  endif()
 endif()
 
 if(MSVC)
