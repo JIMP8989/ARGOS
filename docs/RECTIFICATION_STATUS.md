@@ -7,7 +7,7 @@
 
 ## Resumen ejecutivo
 
-La CI está **BLOCKED**: CI #199 y PR checks #200–#202 reportan FAILURE en todos los jobs consultados, pero cada job aparece con cero pasos. La descarga de logs de jobs devuelve HTTP 404 `BlobNotFound`. No hay evidencia suficiente para clasificar esos resultados como fallos de toolchain, CMake, tests, permisos o runner.
+La CI está **BLOCKED**: CI #199 y PR checks #200–#205 reportan FAILURE en todos los jobs consultados, pero cada job aparece con cero pasos. La descarga de logs de jobs devuelve HTTP 404 `BlobNotFound`. No hay evidencia suficiente para clasificar esos resultados como fallos de toolchain, CMake, tests, permisos o runner.
 
 No se ejecutó compilación local integral: este entorno no dispone de .NET SDK ni Cargo, y el registro npm necesario para generar un lockfile no está disponible en caché/offline. No se declara ningún test como PASS.
 
@@ -50,6 +50,8 @@ No se ejecutó compilación local integral: este entorno no dispone de .NET SDK 
 | #200 | PR #2 | 8 jobs FAILURE; 0 pasos |
 | #201 | PR #3 | 8 jobs FAILURE; 0 pasos |
 | #202 | PR #4 | 8 jobs FAILURE; 0 pasos |
+| #203 | PR #5 | 8 jobs FAILURE; 0 pasos |
+| #204–#205 | PR #6 | 8 jobs FAILURE; 0 pasos |
 
 Descarga de logs: HTTP 404 `BlobNotFound`. No se dispone de salida de comandos, códigos de salida por step ni artefactos de test.
 
