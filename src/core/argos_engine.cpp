@@ -1,4 +1,5 @@
 #include "argos/argos_abi.h"
+#include "argos_rust_ffi.h"
 
 #include <algorithm>
 #include <atomic>
@@ -21,6 +22,11 @@ struct argos_engine {
   std::atomic<uint64_t> unsupported_packets{0};
   std::atomic<uint64_t> tcp_packets{0};
   std::atomic<uint64_t> udp_packets{0};
+  std::atomic<uint64_t> http1_requests{0};
+  std::atomic<uint64_t> dns_questions{0};
+  std::atomic<uint64_t> tls_sni{0};
+  std::atomic<uint64_t> l7_incomplete{0};
+  std::atomic<uint64_t> l7_errors{0};
 };
 
 namespace {
@@ -223,6 +229,11 @@ extern "C" int32_t ARGOS_CALL argos_engine_get_stats(
   out_stats->unsupported_packets = engine->unsupported_packets.load(std::memory_order_relaxed);
   out_stats->tcp_packets = engine->tcp_packets.load(std::memory_order_relaxed);
   out_stats->udp_packets = engine->udp_packets.load(std::memory_order_relaxed);
+  out_stats->http1_requests = engine->http1_requests.load(std::memory_order_relaxed);
+  out_stats->dns_questions = engine->dns_questions.load(std::memory_order_relaxed);
+  out_stats->tls_sni = engine->tls_sni.load(std::memory_order_relaxed);
+  out_stats->l7_incomplete = engine->l7_incomplete.load(std::memory_order_relaxed);
+  out_stats->l7_errors = engine->l7_errors.load(std::memory_order_relaxed);
   return ARGOS_STATUS_OK;
 }
 
@@ -245,6 +256,35 @@ extern "C" int32_t ARGOS_CALL argos_engine_process_packet(
       engine->tcp_packets.fetch_add(1, std::memory_order_relaxed);
     if ((out_info->flags & ARGOS_PACKET_FLAG_UDP) != 0)
       engine->udp_packets.fetch_add(1, std::memory_order_relaxed);
+
+    if (out_info->payload_length != 0 &&
+        out_info->payload_offset <= captured_length &&
+        out_info->payload_length <= captured_length - out_info->payload_offset) {
+      const uint8_t* payload = packet + out_info->payload_offset;
+      argos_rust_parse_result parsed{};
+      parsed.struct_size = sizeof(parsed);
+      int32_t l7_status = ARGOS_RUST_STATUS_NO_MATCH;
+      if ((out_info->flags & ARGOS_PACKET_FLAG_TCP) != 0 && out_info->destination_port == 80) {
+        l7_status = argos_rust_parse_http1(payload, out_info->payload_length, 16384, 128, &parsed);
+        if (l7_status == ARGOS_RUST_STATUS_OK)
+          engine->http1_requests.fetch_add(1, std::memory_order_relaxed);
+      } else if ((out_info->flags & ARGOS_PACKET_FLAG_UDP) != 0 &&
+                 (out_info->source_port == 53 || out_info->destination_port == 53)) {
+        l7_status = argos_rust_parse_dns(payload, out_info->payload_length, &parsed);
+        if (l7_status == ARGOS_RUST_STATUS_OK)
+          engine->dns_questions.fetch_add(1, std::memory_order_relaxed);
+      } else if ((out_info->flags & ARGOS_PACKET_FLAG_TCP) != 0 && out_info->destination_port == 443) {
+        l7_status = argos_rust_parse_tls_client_hello(payload, out_info->payload_length, &parsed);
+        if (l7_status == ARGOS_RUST_STATUS_OK)
+          engine->tls_sni.fetch_add(1, std::memory_order_relaxed);
+      }
+      if (l7_status == ARGOS_RUST_STATUS_INCOMPLETE)
+        engine->l7_incomplete.fetch_add(1, std::memory_order_relaxed);
+      else if (l7_status == ARGOS_RUST_STATUS_MALFORMED ||
+               l7_status == ARGOS_RUST_STATUS_TOO_LARGE ||
+               l7_status == ARGOS_RUST_STATUS_AMBIGUOUS)
+        engine->l7_errors.fetch_add(1, std::memory_order_relaxed);
+    }
   } else if (status == ARGOS_STATUS_MALFORMED_PACKET) {
     engine->malformed_packets.fetch_add(1, std::memory_order_relaxed);
   } else if (status == ARGOS_STATUS_TRUNCATED) {
