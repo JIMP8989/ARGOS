@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
 #include <windows.h>
+#include <tchar.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <stdlib.h>
@@ -92,7 +93,7 @@ static void release_capture(struct argos_capture* capture, BOOL join_worker) {
 static int32_t open_matching_adapter(const char* interface_name, HANDLE* out_driver,
                                      HANDLE* out_adapter) {
   TCP_AdapterList adapters;
-  HANDLE driver = OpenFilterDriver(DRIVER_NAME_A);
+  HANDLE driver = OpenFilterDriver(TEXT(DRIVER_NAME_A));
   if (driver == NULL) return ARGOS_STATUS_UNSUPPORTED;
   if (GetDriverVersion(driver) == 0 || !GetTcpipBoundAdaptersInfo(driver, &adapters)) {
     CloseFilterDriver(driver);
