@@ -17,6 +17,22 @@ int32_t ARGOS_CALL argos_capture_start(
   return ARGOS_STATUS_UNSUPPORTED;
 }
 
+int32_t ARGOS_CALL argos_capture_start_engine(
+    const char* interface_name, const argos_capture_config* config,
+    argos_engine* engine, argos_capture** out_capture) {
+  (void)config;
+  if (out_capture == NULL) return ARGOS_STATUS_INVALID_ARGUMENT;
+  *out_capture = NULL;
+  if (interface_name == NULL || interface_name[0] == '\0' || engine == NULL)
+    return ARGOS_STATUS_INVALID_ARGUMENT;
+  return ARGOS_STATUS_UNSUPPORTED;
+}
+
+int32_t ARGOS_CALL argos_capture_get_stats(argos_capture* capture, argos_capture_stats* out_stats) {
+  (void)capture; (void)out_stats;
+  return ARGOS_STATUS_UNSUPPORTED;
+}
+
 void ARGOS_CALL argos_capture_stop(argos_capture* capture) {
   (void)capture;
 }
