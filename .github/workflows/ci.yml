@@ -1,12 +1,21 @@
 name: CI
 on:
   push:
-    branches: [main, "work/**"]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
+
+# Keep only the newest validation for the same branch or pull request.
+# This avoids spending runner minutes on superseded commits without
+# cancelling checks for a different ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
+
 jobs:
   native:
     name: Native (${{ matrix.os }})
