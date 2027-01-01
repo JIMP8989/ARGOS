@@ -16,7 +16,7 @@ El propietario fusionó PR #2–#6 mientras los checks seguían sin ejecución o
 
 | ID | Estado al corte | Evidencia y límite |
 |---|---|---|
-| ARG-001 | NO IDENTIFICABLE | CI #199–#218: 8 jobs FAILURE; cero steps en jobs recientes; runner_id 0; logs 404 en runs inspeccionados. PR #7 añade verificadores locales, pero ejecución en HP OMEN NOT RUN. |
+| ARG-001 | NO IDENTIFICABLE | CI #199–#221: 8 jobs FAILURE; cero steps en jobs recientes; runner_id 0; logs 404 en runs inspeccionados. PR #7 añade verificadores locales, pero ejecución en HP OMEN NOT RUN. |
 | ARG-002 | MITIGADO — PR #5 MERGED | Job summary declara NDISAPI NOT VERIFIED y default stub. Captura Windows real, SDK/driver y UI summary: NOT VERIFIED. |
 | ARG-003 | DISEÑO DOCUMENTADO — PR #8 OPEN | docs/TCP_REASSEMBLY_DESIGN.md especifica arquitectura. TCP reassembly y tests siguen PLANNED / NOT IMPLEMENTED. |
 | ARG-004 | NO ABORDADO | Flow Manager sigue PLANNED. |
@@ -49,6 +49,7 @@ El propietario fusionó PR #2–#6 mientras los checks seguían sin ejecución o
 - [#8 — ARG-003: diseño TCP reassembly](https://github.com/JIMP8989/ARGOS/pull/8) — diseño solamente.
 - [#9 — ARG-006: diseño de modos de captura Linux](https://github.com/JIMP8989/ARGOS/pull/9) — diseño solamente.
 - [#11 — ARG-010: lifetime engine/capture](https://github.com/JIMP8989/ARGOS/pull/11) — código y test añadidos; NOT RUN.
+- [#12 — actualización del estado post-merge](https://github.com/JIMP8989/ARGOS/pull/12) — este documento; tests NOT RUN.
 
 ### Cerrado como supersedido
 - [#10 — ARG-010](https://github.com/JIMP8989/ARGOS/pull/10) — cerrado sin merge; reemplazado por PR #11, reconstruido sobre el main actual.
@@ -67,6 +68,9 @@ El propietario fusionó PR #2–#6 mientras los checks seguían sin ejecución o
 | #216 | main después de merge PR #4 | 8 jobs FAILURE; 0 steps; runner_id 0 |
 | #217 | PR #10 (supersedido) | 8 jobs FAILURE; 0 steps; runner_id 0 |
 | #218 | main después de merge PR #5 | 8 jobs FAILURE; 0 steps; runner_id 0 |
+| #219 | main tras merge PR #6 | 8 jobs FAILURE; 0 steps; runner_id 0 |
+| #220 | PR #11 (ARG-010 sobre main actual) | 8 jobs FAILURE; 0 steps; runner_id 0 |
+| #221 | PR #12 (estado documental) | 8 jobs FAILURE; 0 steps; runner_id 0 |
 
 La causa raíz de CI sigue sin identificar. No se reintenta en bucle. No se etiqueta como defecto del repositorio ni como bloqueo externo confirmado.
 
