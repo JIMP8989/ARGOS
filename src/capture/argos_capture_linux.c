@@ -24,6 +24,14 @@ struct argos_capture {
   uint32_t block_count;
   pthread_t worker;
   atomic_int stop_requested;
+  atomic_uint_fast64_t packets_delivered;
+  atomic_uint_fast64_t bytes_delivered;
+  pthread_mutex_t stats_lock;
+  int stats_lock_initialized;
+  uint64_t kernel_packets;
+  uint64_t kernel_drops;
+  uint64_t queue_freezes;
+  argos_engine* engine;
   argos_packet_callback callback;
   void* user_data;
 };
@@ -47,8 +55,19 @@ static void process_block(struct argos_capture* capture, uint32_t block_index) {
       const uint8_t* packet_data = base + packet_offset;
       const uint64_t timestamp_ns =
           ((uint64_t)packet_header->tp_sec * 1000000000ULL) + packet_header->tp_nsec;
-      capture->callback(packet_data, captured_length, packet_header->tp_len,
-                        timestamp_ns, capture->user_data);
+      atomic_fetch_add_explicit(&capture->packets_delivered, 1, memory_order_relaxed);
+      atomic_fetch_add_explicit(&capture->bytes_delivered, captured_length, memory_order_relaxed);
+      if (capture->engine != NULL) {
+        argos_packet_info info;
+        memset(&info, 0, sizeof(info));
+        info.struct_size = sizeof(info);
+        (void)argos_engine_process_packet(capture->engine, packet_data, captured_length,
+                                          packet_header->tp_len, &info);
+      }
+      if (capture->callback != NULL) {
+        capture->callback(packet_data, captured_length, packet_header->tp_len,
+                          timestamp_ns, capture->user_data);
+      }
     }
     if (i + 1U >= packet_count) break;
     const uint32_t next = packet_header->tp_next_offset;
@@ -80,20 +99,17 @@ static void release_capture(struct argos_capture* capture) {
   if (capture->ring != MAP_FAILED && capture->ring != NULL)
     munmap(capture->ring, capture->ring_length);
   if (capture->socket_fd >= 0) close(capture->socket_fd);
+  if (capture->stats_lock_initialized) pthread_mutex_destroy(&capture->stats_lock);
   free(capture);
 }
 
-int32_t ARGOS_CALL argos_capture_open(const char* interface_name) {
-  if (interface_name == NULL || interface_name[0] == '\0') return ARGOS_STATUS_INVALID_ARGUMENT;
-  return if_nametoindex(interface_name) == 0 ? ARGOS_STATUS_INVALID_ARGUMENT : ARGOS_STATUS_OK;
-}
-
-int32_t ARGOS_CALL argos_capture_start(
-    const char* interface_name, const argos_capture_config* config,
-    argos_packet_callback callback, void* user_data, argos_capture** out_capture) {
+static int32_t start_capture(const char* interface_name, const argos_capture_config* config,
+                             argos_engine* engine, argos_packet_callback callback,
+                             void* user_data, argos_capture** out_capture) {
   if (out_capture == NULL) return ARGOS_STATUS_INVALID_ARGUMENT;
   *out_capture = NULL;
-  if (interface_name == NULL || interface_name[0] == '\0' || callback == NULL)
+  if (interface_name == NULL || interface_name[0] == '\0' ||
+      (engine == NULL && callback == NULL))
     return ARGOS_STATUS_INVALID_ARGUMENT;
   if (config != NULL && config->struct_size < sizeof(argos_capture_config))
     return ARGOS_STATUS_INVALID_ARGUMENT;
@@ -126,9 +142,17 @@ int32_t ARGOS_CALL argos_capture_start(
   capture->ring = MAP_FAILED;
   capture->block_size = block_size;
   capture->block_count = block_count;
+  capture->engine = engine;
   capture->callback = callback;
   capture->user_data = user_data;
   atomic_init(&capture->stop_requested, 0);
+  atomic_init(&capture->packets_delivered, 0);
+  atomic_init(&capture->bytes_delivered, 0);
+  if (pthread_mutex_init(&capture->stats_lock, NULL) != 0) {
+    release_capture(capture);
+    return ARGOS_STATUS_INTERNAL_ERROR;
+  }
+  capture->stats_lock_initialized = 1;
 
   capture->socket_fd = socket(AF_PACKET, SOCK_RAW, htons(ETH_P_ALL));
   if (capture->socket_fd < 0) {
@@ -179,6 +203,54 @@ int32_t ARGOS_CALL argos_capture_start(
     release_capture(capture); return ARGOS_STATUS_INTERNAL_ERROR;
   }
   *out_capture = capture;
+  return ARGOS_STATUS_OK;
+}
+
+int32_t ARGOS_CALL argos_capture_open(const char* interface_name) {
+  if (interface_name == NULL || interface_name[0] == '\0') return ARGOS_STATUS_INVALID_ARGUMENT;
+  return if_nametoindex(interface_name) == 0 ? ARGOS_STATUS_INVALID_ARGUMENT : ARGOS_STATUS_OK;
+}
+
+int32_t ARGOS_CALL argos_capture_start(
+    const char* interface_name, const argos_capture_config* config,
+    argos_packet_callback callback, void* user_data, argos_capture** out_capture) {
+  return start_capture(interface_name, config, NULL, callback, user_data, out_capture);
+}
+
+int32_t ARGOS_CALL argos_capture_start_engine(
+    const char* interface_name, const argos_capture_config* config,
+    argos_engine* engine, argos_capture** out_capture) {
+  if (engine == NULL) return ARGOS_STATUS_INVALID_ARGUMENT;
+  return start_capture(interface_name, config, engine, NULL, NULL, out_capture);
+}
+
+int32_t ARGOS_CALL argos_capture_get_stats(argos_capture* capture, argos_capture_stats* out_stats) {
+  if (capture == NULL || out_stats == NULL ||
+      out_stats->struct_size < sizeof(argos_capture_stats))
+    return ARGOS_STATUS_INVALID_ARGUMENT;
+  const uint32_t struct_size = out_stats->struct_size;
+  memset(out_stats, 0, sizeof(*out_stats));
+  out_stats->struct_size = struct_size;
+  out_stats->packets_delivered = atomic_load_explicit(&capture->packets_delivered, memory_order_relaxed);
+  out_stats->bytes_delivered = atomic_load_explicit(&capture->bytes_delivered, memory_order_relaxed);
+
+  if (pthread_mutex_lock(&capture->stats_lock) != 0) return ARGOS_STATUS_INTERNAL_ERROR;
+  struct tpacket_stats_v3 kernel_stats;
+  memset(&kernel_stats, 0, sizeof(kernel_stats));
+  socklen_t stats_length = sizeof(kernel_stats);
+  if (getsockopt(capture->socket_fd, SOL_PACKET, PACKET_STATISTICS,
+                 &kernel_stats, &stats_length) == 0) {
+    capture->kernel_packets += kernel_stats.tp_packets;
+    capture->kernel_drops += kernel_stats.tp_drops;
+    capture->queue_freezes += kernel_stats.tp_freeze_q_cnt;
+  } else {
+    pthread_mutex_unlock(&capture->stats_lock);
+    return ARGOS_STATUS_UNSUPPORTED;
+  }
+  out_stats->kernel_packets = capture->kernel_packets;
+  out_stats->kernel_drops = capture->kernel_drops;
+  out_stats->queue_freezes = capture->queue_freezes;
+  pthread_mutex_unlock(&capture->stats_lock);
   return ARGOS_STATUS_OK;
 }
 
