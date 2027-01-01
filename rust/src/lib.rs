@@ -1,4 +1,4 @@
-#![forbid(unsafe_code)]
+#![deny(unsafe_op_in_unsafe_fn)]
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParseError {
@@ -316,5 +316,220 @@ mod empty_headers_test {
     fn accepts_http_request_without_headers() {
         let parsed = parse_http1_request("GET / HTTP/1.0\r\n\r\n", 1024).unwrap();
         assert!(parsed.headers.is_empty());
+    }
+}
+
+
+/* Narrow C ABI for the native engine. All returned fields are offsets into the caller's
+ * input buffer or bounded inline values; Rust never transfers ownership across the ABI. */
+pub const ARGOS_RUST_STATUS_OK: i32 = 0;
+pub const ARGOS_RUST_STATUS_INCOMPLETE: i32 = 1;
+pub const ARGOS_RUST_STATUS_MALFORMED: i32 = 2;
+pub const ARGOS_RUST_STATUS_TOO_LARGE: i32 = 3;
+pub const ARGOS_RUST_STATUS_AMBIGUOUS: i32 = 4;
+pub const ARGOS_RUST_STATUS_NO_MATCH: i32 = 5;
+const ARGOS_RUST_MAX_FFI_INPUT: usize = 1024 * 1024;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ArgosRustParseResult {
+    pub struct_size: u32,
+    pub status: i32,
+    pub protocol: u32,
+    pub flags: u32,
+    pub field0_offset: u32,
+    pub field0_length: u32,
+    pub field1_offset: u32,
+    pub field1_length: u32,
+    pub value: [u8; 256],
+    pub value_length: u32,
+    pub aux0: u32,
+    pub aux1: u32,
+}
+
+impl Default for ArgosRustParseResult {
+    fn default() -> Self {
+        Self {
+            struct_size: std::mem::size_of::<Self>() as u32,
+            status: ARGOS_RUST_STATUS_INCOMPLETE,
+            protocol: 0,
+            flags: 0,
+            field0_offset: 0,
+            field0_length: 0,
+            field1_offset: 0,
+            field1_length: 0,
+            value: [0; 256],
+            value_length: 0,
+            aux0: 0,
+            aux1: 0,
+        }
+    }
+}
+
+unsafe fn prepare_ffi_result(
+    output: *mut ArgosRustParseResult,
+) -> Result<&'static mut ArgosRustParseResult, i32> {
+    if output.is_null() {
+        return Err(-1);
+    }
+    // SAFETY: The C ABI contract requires output to reference a writable, aligned result struct.
+    let output_ref = unsafe { &mut *output };
+    if (output_ref.struct_size as usize) < std::mem::size_of::<ArgosRustParseResult>() {
+        return Err(-1);
+    }
+    let size = output_ref.struct_size;
+    *output_ref = ArgosRustParseResult::default();
+    output_ref.struct_size = size;
+    // The returned reference is used only within the current FFI call.
+    Ok(unsafe { &mut *output })
+}
+
+unsafe fn input_ffi_slice<'a>(
+    input: *const u8,
+    input_length: u32,
+) -> Result<&'a [u8], i32> {
+    let length = input_length as usize;
+    if input.is_null() || length == 0 {
+        return Err(ARGOS_RUST_STATUS_INCOMPLETE);
+    }
+    if length > ARGOS_RUST_MAX_FFI_INPUT {
+        return Err(ARGOS_RUST_STATUS_TOO_LARGE);
+    }
+    // SAFETY: The C ABI caller must provide input_length readable bytes for this call.
+    Ok(unsafe { std::slice::from_raw_parts(input, length) })
+}
+
+fn ffi_parse_error(error: ParseError) -> i32 {
+    match error {
+        ParseError::Incomplete => ARGOS_RUST_STATUS_INCOMPLETE,
+        ParseError::HeaderTooLarge | ParseError::TooManyHeaders => ARGOS_RUST_STATUS_TOO_LARGE,
+        ParseError::AmbiguousFraming => ARGOS_RUST_STATUS_AMBIGUOUS,
+        _ => ARGOS_RUST_STATUS_MALFORMED,
+    }
+}
+
+fn copy_ffi_value(result: &mut ArgosRustParseResult, value: &[u8]) {
+    let length = value.len().min(result.value.len() - 1);
+    result.value[..length].copy_from_slice(&value[..length]);
+    result.value_length = length as u32;
+}
+
+/// # Safety
+/// input must point to input_length readable bytes; output must point to an aligned,
+/// writable ArgosRustParseResult whose struct_size is initialized by the caller.
+#[no_mangle]
+pub unsafe extern "C" fn argos_rust_parse_http1(
+    input: *const u8,
+    input_length: u32,
+    max_header_bytes: u32,
+    max_headers: u32,
+    output: *mut ArgosRustParseResult,
+) -> i32 {
+    // SAFETY: The caller is required to provide a writable output structure.
+    let result = match unsafe { prepare_ffi_result(output) } {
+        Ok(value) => value,
+        Err(status) => return status,
+    };
+    // SAFETY: The caller is required to provide a readable input buffer.
+    let bytes = match unsafe { input_ffi_slice(input, input_length) } {
+        Ok(value) => value,
+        Err(status) => { result.status = status; return status; }
+    };
+    let parsed = parse_http1_request_bytes(
+        bytes,
+        (max_header_bytes as usize).min(ARGOS_RUST_MAX_FFI_INPUT),
+        (max_headers as usize).min(1024),
+    );
+    match parsed {
+        Ok(request) => {
+            result.protocol = 1; // HTTP/1
+            result.field0_offset = request.method.as_ptr() as usize
+                .saturating_sub(bytes.as_ptr() as usize) as u32;
+            result.field0_length = request.method.len() as u32;
+            result.field1_offset = request.target.as_ptr() as usize
+                .saturating_sub(bytes.as_ptr() as usize) as u32;
+            result.field1_length = request.target.len() as u32;
+            result.status = ARGOS_RUST_STATUS_OK;
+            result.status
+        }
+        Err(error) => {
+            let status = ffi_parse_error(error);
+            result.status = status;
+            status
+        }
+    }
+}
+
+/// # Safety
+/// input must point to input_length readable bytes; output must point to an aligned,
+/// writable ArgosRustParseResult whose struct_size is initialized by the caller.
+#[no_mangle]
+pub unsafe extern "C" fn argos_rust_parse_dns(
+    input: *const u8,
+    input_length: u32,
+    output: *mut ArgosRustParseResult,
+) -> i32 {
+    // SAFETY: The caller is required to provide a writable output structure.
+    let result = match unsafe { prepare_ffi_result(output) } {
+        Ok(value) => value,
+        Err(status) => return status,
+    };
+    // SAFETY: The caller is required to provide a readable input buffer.
+    let bytes = match unsafe { input_ffi_slice(input, input_length) } {
+        Ok(value) => value,
+        Err(status) => { result.status = status; return status; }
+    };
+    match parse_dns_question(bytes) {
+        Ok(question) => {
+            result.protocol = 2; // DNS
+            copy_ffi_value(result, question.name.as_bytes());
+            result.aux0 = question.qtype as u32;
+            result.aux1 = question.qclass as u32;
+            result.status = ARGOS_RUST_STATUS_OK;
+            result.status
+        }
+        Err(error) => {
+            let status = ffi_parse_error(error);
+            result.status = status;
+            status
+        }
+    }
+}
+
+/// # Safety
+/// input must point to input_length readable bytes; output must point to an aligned,
+/// writable ArgosRustParseResult whose struct_size is initialized by the caller.
+#[no_mangle]
+pub unsafe extern "C" fn argos_rust_parse_tls_client_hello(
+    input: *const u8,
+    input_length: u32,
+    output: *mut ArgosRustParseResult,
+) -> i32 {
+    // SAFETY: The caller is required to provide a writable output structure.
+    let result = match unsafe { prepare_ffi_result(output) } {
+        Ok(value) => value,
+        Err(status) => return status,
+    };
+    // SAFETY: The caller is required to provide a readable input buffer.
+    let bytes = match unsafe { input_ffi_slice(input, input_length) } {
+        Ok(value) => value,
+        Err(status) => { result.status = status; return status; }
+    };
+    match parse_tls_client_hello_sni(bytes) {
+        Ok(Some(server_name)) => {
+            result.protocol = 3; // TLS ClientHello
+            copy_ffi_value(result, server_name.as_bytes());
+            result.status = ARGOS_RUST_STATUS_OK;
+            result.status
+        }
+        Ok(None) => {
+            result.status = ARGOS_RUST_STATUS_NO_MATCH;
+            result.status
+        }
+        Err(error) => {
+            let status = ffi_parse_error(error);
+            result.status = status;
+            status
+        }
     }
 }
