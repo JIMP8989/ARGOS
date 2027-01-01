@@ -86,7 +86,7 @@ cmd_setup() {
   step 'Preparing local directories'
   mkdir -p "$BUILD_DIR" "$DIST_DIR" "$ROOT/logs" "$ROOT/tests/fixtures"
   ok 'Directories prepared. No system packages, drivers or privileged components were installed.'
-  warn 'Live packet capture is not implemented in this repository revision.'
+  if [[ "$(uname -s)" == 'Linux' ]]; then ok 'Linux AF_PACKET/TPACKET_V3 capture is implemented; live capture requires CAP_NET_RAW.'; else warn 'macOS capture is not implemented.'; fi
 }
 cmd_doctor() {
   section 'Doctor — Environment Diagnostics'
@@ -105,7 +105,7 @@ cmd_doctor() {
   step 'Repository layout'
   local path
   for path in CMakeLists.txt include/argos/argos_abi.h src/core/argos_engine.cpp \
-    src/core/argos_capture_stub.c tests/native/test_engine.cpp rust/Cargo.toml \
+    src/core/argos_capture_stub.c src/capture/argos_capture_linux.c \\\n    src/capture/argos_capture_windows.c tests/native/test_engine.cpp rust/Cargo.toml \\
     dotnet/Argos.Control/Argos.Control.csproj; do
     if [[ -f "$ROOT/$path" ]]; then ok "$path"; else warn "Missing: $path"; fi
   done
@@ -113,7 +113,7 @@ cmd_doctor() {
   local library
   library="$(native_library || true)"
   if [[ -n "$library" ]]; then ok "Native library: $library"; else info 'Native library: not built'; fi
-  warn 'The C capture boundary returns ARGOS_STATUS_UNSUPPORTED; live capture is not available.'
+  if [[ "$(uname -s)" == 'Linux' ]]; then ok 'Linux TPACKET_V3 capture source is present.'; else warn 'macOS uses the unsupported capture adapter.'; fi
 }
 cmd_build() {
   section 'Build — C/C++ + Rust + .NET'
@@ -147,8 +147,8 @@ cmd_test() {
   ok 'All implemented test suites passed.'
 }
 cmd_run() {
-  if (($# != 1)); then die 'Only run self-test is implemented. The packet-capture CLI does not exist.'; fi
-  if [[ "$1" != 'self-test' ]]; then die 'Only run self-test is implemented. The packet-capture CLI does not exist.'; fi
+  if (($# < 1)); then die 'Specify self-test, doctor, interfaces or capture.'; fi
+  case "$1" in self-test|doctor|interfaces|capture|help|--help) ;; *) die "Unsupported control-plane command: $1" ;; esac
   local library app
   library="$(native_library || true)"
   app="$ROOT/dotnet/Argos.Control/bin/$BUILD_CONFIG/net8.0/Argos.Control.dll"
@@ -157,7 +157,7 @@ cmd_run() {
     cmd_build; library="$(native_library)"
   fi
   set_native_path "$library"
-  run_checked dotnet run --project "$DOTNET_PROJECT" --configuration "$BUILD_CONFIG" --no-build -- self-test
+  run_checked dotnet run --project "$DOTNET_PROJECT" --configuration "$BUILD_CONFIG" --no-build -- "$@"
 }
 cmd_dev() {
   section 'Dev — Build + Run'
@@ -206,7 +206,7 @@ Commands:
   doctor   Diagnose toolchains, source layout and build artifacts
   build    Build native C/C++, Rust and .NET projects
   test     Build and run CTest, Rust and .NET/native ABI tests
-  run      Run the implemented ABI smoke test: run self-test
+  run      Run control-plane commands: self-test, doctor, interfaces, capture
   dev      Build and run (defaults to self-test)
   release  Test and stage an unsigned .NET + native candidate
   clean    Remove generated build artifacts
