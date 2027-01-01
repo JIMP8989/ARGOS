@@ -128,6 +128,16 @@ internal static class Program
 
     private static int SelfTest()
     {
+        if (Marshal.SizeOf<Native.EngineConfig>() != 16 ||
+            Marshal.SizeOf<Native.CaptureConfig>() != 20 ||
+            Marshal.SizeOf<Native.PacketInfo>() != 68)
+        {
+            Console.Error.WriteLine(
+                $"Managed ABI layout mismatch: engine={Marshal.SizeOf<Native.EngineConfig>()}, " +
+                $"capture={Marshal.SizeOf<Native.CaptureConfig>()}, packet={Marshal.SizeOf<Native.PacketInfo>()}");
+            return 1;
+        }
+
         uint abi = Native.argos_abi_version();
         if (abi != ExpectedAbi)
         {
