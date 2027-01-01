@@ -51,12 +51,12 @@ native_library() {
   esac
   [[ -d "$BUILD_DIR" ]] || return 1
   library="$(find "$BUILD_DIR" -name "$name" -print -quit 2>/dev/null || true)"
-  if [[ -n "$library" ]]; then printf '%s\\n' "$library"; return 0; fi
+  if [[ -n "$library" ]]; then printf '%s\n' "$library"; return 0; fi
   # CMake may emit only a fully versioned soname on some generators/platforms.
   library="$(find "$BUILD_DIR" -type f -name "$pattern" -print -quit 2>/dev/null || true)"
   [[ -n "$library" ]] || return 1
   ln -sf "$library" "$BUILD_DIR/$name"
-  printf '%s\\n' "$BUILD_DIR/$name"
+  printf '%s\n' "$BUILD_DIR/$name"
 }
 set_native_path() {
   local library="$1" directory
