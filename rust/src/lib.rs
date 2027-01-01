@@ -1,37 +1,310 @@
 #![forbid(unsafe_code)]
+
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ParseError { EmptyInput, HeaderTooLarge, InvalidRequestLine, InvalidHeader }
+pub enum ParseError {
+    EmptyInput,
+    Incomplete,
+    HeaderTooLarge,
+    TooManyHeaders,
+    InvalidRequestLine,
+    InvalidHeader,
+    AmbiguousFraming,
+    InvalidDnsMessage,
+    InvalidDnsName,
+    InvalidTlsRecord,
+    InvalidClientHello,
+    InvalidExtension,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HttpRequest<'a> { pub method: &'a str, pub target: &'a str, pub version: &'a str, pub headers: Vec<(&'a str, &'a str)> }
-/// Parses an HTTP/1.x request header section, bounded by max_header_bytes.
-pub fn parse_http1_request(input: &str, max_header_bytes: usize) -> Result<HttpRequest<'_>, ParseError> {
-    if input.is_empty() { return Err(ParseError::EmptyInput); }
-    let boundary = input.find("\r\n\r\n").unwrap_or(input.len());
-    if boundary > max_header_bytes { return Err(ParseError::HeaderTooLarge); }
-    let mut lines = input[..boundary].split("\r\n");
-    let request_line = lines.next().ok_or(ParseError::InvalidRequestLine)?;
-    let mut parts = request_line.split_ascii_whitespace();
-    let method = parts.next().ok_or(ParseError::InvalidRequestLine)?;
-    let target = parts.next().ok_or(ParseError::InvalidRequestLine)?;
-    let version = parts.next().ok_or(ParseError::InvalidRequestLine)?;
-    if parts.next().is_some() || !version.starts_with("HTTP/1.") { return Err(ParseError::InvalidRequestLine); }
-    let mut headers = Vec::new();
-    for line in lines {
-        if line.is_empty() { break; }
-        let (name, value) = line.split_once(':').ok_or(ParseError::InvalidHeader)?;
-        if name.is_empty() || name.bytes().any(|b| b <= 0x20 || b >= 0x7f) { return Err(ParseError::InvalidHeader); }
-        headers.push((name, value.trim()));
+pub struct HttpRequest<'a> {
+    pub method: &'a [u8],
+    pub target: &'a [u8],
+    pub version: &'a [u8],
+    pub headers: Vec<(&'a [u8], &'a [u8])>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DnsQuestion {
+    pub id: u16,
+    pub flags: u16,
+    pub name: String,
+    pub qtype: u16,
+    pub qclass: u16,
+}
+
+fn is_http_token_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric()
+        || matches!(byte, b'!' | b'#' | b'$' | b'%' | b'&' | b'\'' | b'*' | b'+'
+            | b'-' | b'.' | b'^' | b'_' | b'`' | b'|' | b'~')
+}
+
+fn eq_ascii_case(a: &[u8], b: &[u8]) -> bool {
+    a.eq_ignore_ascii_case(b)
+}
+
+/// Parses a complete HTTP/1 request header block without copying its fields.
+/// The returned slices borrow the input buffer. Body parsing is deliberately separate.
+pub fn parse_http1_request_bytes(
+    input: &[u8],
+    max_header_bytes: usize,
+    max_headers: usize,
+) -> Result<HttpRequest<'_>, ParseError> {
+    if input.is_empty() {
+        return Err(ParseError::EmptyInput);
+    }
+    if input.len() > max_header_bytes && !input.windows(4).any(|w| w == b"\r\n\r\n") {
+        return Err(ParseError::HeaderTooLarge);
+    }
+    let end = input.windows(4).position(|w| w == b"\r\n\r\n")
+        .ok_or(ParseError::Incomplete)?;
+    if end + 4 > max_header_bytes {
+        return Err(ParseError::HeaderTooLarge);
+    }
+    let block = &input[..end];
+    let first_end = block.windows(2).position(|w| w == b"\r\n")
+        .ok_or(ParseError::InvalidRequestLine)?;
+    let request_line = &block[..first_end];
+    let first_space = request_line.iter().position(|b| *b == b' ')
+        .ok_or(ParseError::InvalidRequestLine)?;
+    let second_rel = request_line[first_space + 1..].iter().position(|b| *b == b' ')
+        .ok_or(ParseError::InvalidRequestLine)?;
+    let second_space = first_space + 1 + second_rel;
+    let method = &request_line[..first_space];
+    let target = &request_line[first_space + 1..second_space];
+    let version = &request_line[second_space + 1..];
+    if method.is_empty() || !method.iter().all(|b| is_http_token_byte(*b))
+        || target.is_empty()
+        || target.iter().any(|b| *b <= 0x20 || *b == 0x7f)
+        || !(version == b"HTTP/1.0" || version == b"HTTP/1.1")
+        || request_line[second_space + 1..].contains(&b' ')
+    {
+        return Err(ParseError::InvalidRequestLine);
+    }
+
+    let mut headers: Vec<(&[u8], &[u8])> = Vec::new();
+    let mut cursor = first_end + 2;
+    let mut content_length: Option<&[u8]> = None;
+    let mut has_transfer_encoding = false;
+    while cursor < block.len() {
+        let rel_end = block[cursor..].windows(2).position(|w| w == b"\r\n")
+            .unwrap_or(block.len() - cursor);
+        let line_end = cursor + rel_end;
+        let line = &block[cursor..line_end];
+        if line.is_empty() || line[0] == b' ' || line[0] == b'\t' {
+            return Err(ParseError::InvalidHeader); // Reject obsolete folding.
+        }
+        let colon = line.iter().position(|b| *b == b':').ok_or(ParseError::InvalidHeader)?;
+        let name = &line[..colon];
+        if name.is_empty() || !name.iter().all(|b| is_http_token_byte(*b)) {
+            return Err(ParseError::InvalidHeader);
+        }
+        let mut value = &line[colon + 1..];
+        while value.first().is_some_and(|b| *b == b' ' || *b == b'\t') { value = &value[1..]; }
+        while value.last().is_some_and(|b| *b == b' ' || *b == b'\t') { value = &value[..value.len() - 1]; }
+        if value.iter().any(|b| (*b < 0x20 && *b != b'\t') || *b == 0x7f) {
+            return Err(ParseError::InvalidHeader);
+        }
+        if eq_ascii_case(name, b"content-length") {
+            if value.is_empty() || !value.iter().all(u8::is_ascii_digit) {
+                return Err(ParseError::InvalidHeader);
+            }
+            if let Some(previous) = content_length {
+                if previous != value { return Err(ParseError::AmbiguousFraming); }
+            } else {
+                content_length = Some(value);
+            }
+        }
+        if eq_ascii_case(name, b"transfer-encoding") {
+            has_transfer_encoding = true;
+        }
+        if headers.len() >= max_headers {
+            return Err(ParseError::TooManyHeaders);
+        }
+        headers.push((name, value));
+        cursor = line_end.saturating_add(2);
+    }
+    if has_transfer_encoding && content_length.is_some() {
+        return Err(ParseError::AmbiguousFraming);
     }
     Ok(HttpRequest { method, target, version, headers })
 }
+
+/// Compatibility wrapper for callers that already have UTF-8 text.
+pub fn parse_http1_request(input: &str, max_header_bytes: usize) -> Result<HttpRequest<'_>, ParseError> {
+    parse_http1_request_bytes(input.as_bytes(), max_header_bytes, 128)
+}
+
+fn be16(input: &[u8], offset: usize) -> Result<u16, ParseError> {
+    let bytes = input.get(offset..offset + 2).ok_or(ParseError::Incomplete)?;
+    Ok(u16::from_be_bytes([bytes[0], bytes[1]]))
+}
+
+/// Parses the first DNS question, including bounded compression-pointer traversal.
+pub fn parse_dns_question(packet: &[u8]) -> Result<DnsQuestion, ParseError> {
+    if packet.len() < 12 { return Err(ParseError::Incomplete); }
+    let id = be16(packet, 0)?;
+    let flags = be16(packet, 2)?;
+    let qdcount = be16(packet, 4)?;
+    if qdcount == 0 || qdcount > 16 { return Err(ParseError::InvalidDnsMessage); }
+
+    let mut cursor = 12usize;
+    let mut resume = None;
+    let mut name = String::new();
+    let mut jumps = 0usize;
+    let mut visited: Vec<usize> = Vec::new();
+    loop {
+        let length = *packet.get(cursor).ok_or(ParseError::Incomplete)?;
+        if length & 0xC0 == 0xC0 {
+            let second = *packet.get(cursor + 1).ok_or(ParseError::Incomplete)?;
+            let pointer = (((length & 0x3F) as usize) << 8) | second as usize;
+            if pointer >= packet.len() || visited.contains(&pointer) || jumps >= 32 {
+                return Err(ParseError::InvalidDnsName);
+            }
+            visited.push(pointer);
+            jumps += 1;
+            if resume.is_none() { resume = Some(cursor + 2); }
+            cursor = pointer;
+            continue;
+        }
+        if length & 0xC0 != 0 { return Err(ParseError::InvalidDnsName); }
+        cursor += 1;
+        if length == 0 { break; }
+        let label = packet.get(cursor..cursor + length as usize).ok_or(ParseError::Incomplete)?;
+        if label.iter().any(|b| !b.is_ascii() || *b <= 0x20 || *b >= 0x7f || *b == b'.') {
+            return Err(ParseError::InvalidDnsName);
+        }
+        if !name.is_empty() { name.push('.'); }
+        name.push_str(std::str::from_utf8(label).map_err(|_| ParseError::InvalidDnsName)?);
+        if name.len() > 253 { return Err(ParseError::InvalidDnsName); }
+        cursor += length as usize;
+        if cursor > packet.len() { return Err(ParseError::Incomplete); }
+    }
+    cursor = resume.unwrap_or(cursor);
+    let qtype = be16(packet, cursor)?;
+    let qclass = be16(packet, cursor + 2)?;
+    Ok(DnsQuestion { id, flags, name, qtype, qclass })
+}
+
+/// Extracts SNI from one complete TLS record containing a complete ClientHello.
+/// TCP stream reassembly and multi-record handshake assembly are caller responsibilities.
+pub fn parse_tls_client_hello_sni(record: &[u8]) -> Result<Option<String>, ParseError> {
+    if record.len() < 5 { return Err(ParseError::Incomplete); }
+    if record[0] != 22 || record[1] != 3 { return Err(ParseError::InvalidTlsRecord); }
+    let record_len = be16(record, 3)? as usize;
+    if record_len + 5 > record.len() { return Err(ParseError::Incomplete); }
+    if record_len < 4 || record[5] != 1 { return Err(ParseError::InvalidClientHello); }
+    let handshake_len = ((record[6] as usize) << 16) | ((record[7] as usize) << 8) | record[8] as usize;
+    if handshake_len + 4 > record_len { return Err(ParseError::Incomplete); }
+    let end = 9 + handshake_len;
+    let mut p = 9usize;
+    if end < p + 2 + 32 { return Err(ParseError::InvalidClientHello); }
+    p += 2 + 32; // legacy_version + random
+    let session_len = *record.get(p).ok_or(ParseError::Incomplete)? as usize; p += 1;
+    p = p.checked_add(session_len).filter(|v| *v <= end).ok_or(ParseError::InvalidClientHello)?;
+    let cipher_len = be16(record, p)? as usize; p += 2;
+    if cipher_len == 0 || cipher_len % 2 != 0 { return Err(ParseError::InvalidClientHello); }
+    p = p.checked_add(cipher_len).filter(|v| *v <= end).ok_or(ParseError::InvalidClientHello)?;
+    let compression_len = *record.get(p).ok_or(ParseError::Incomplete)? as usize; p += 1;
+    if compression_len == 0 { return Err(ParseError::InvalidClientHello); }
+    p = p.checked_add(compression_len).filter(|v| *v <= end).ok_or(ParseError::InvalidClientHello)?;
+    if p == end { return Ok(None); }
+    let extensions_len = be16(record, p)? as usize; p += 2;
+    let extensions_end = p.checked_add(extensions_len).filter(|v| *v <= end).ok_or(ParseError::InvalidExtension)?;
+    while p < extensions_end {
+        let ext_type = be16(record, p)?; let ext_len = be16(record, p + 2)? as usize; p += 4;
+        let ext_end = p.checked_add(ext_len).filter(|v| *v <= extensions_end).ok_or(ParseError::InvalidExtension)?;
+        if ext_type == 0 {
+            if ext_len < 5 { return Err(ParseError::InvalidExtension); }
+            let list_len = be16(record, p)? as usize;
+            if list_len + 2 != ext_len { return Err(ParseError::InvalidExtension); }
+            let mut q = p + 2;
+            while q < ext_end {
+                let name_type = *record.get(q).ok_or(ParseError::Incomplete)?; q += 1;
+                let name_len = be16(record, q)? as usize; q += 2;
+                let name_end = q.checked_add(name_len).filter(|v| *v <= ext_end).ok_or(ParseError::InvalidExtension)?;
+                if name_type == 0 {
+                    let bytes = &record[q..name_end];
+                    if bytes.is_empty() || !bytes.iter().all(|b| b.is_ascii_alphanumeric() || matches!(*b, b'.' | b'-')) {
+                        return Err(ParseError::InvalidExtension);
+                    }
+                    return Ok(Some(std::str::from_utf8(bytes).map_err(|_| ParseError::InvalidExtension)?.to_ascii_lowercase()));
+                }
+                q = name_end;
+            }
+        }
+        p = ext_end;
+    }
+    Ok(None)
+}
+
 #[cfg(test)]
 mod tests {
- use super::*;
- #[test] fn parses_request() {
-  let p=parse_http1_request("GET /health HTTP/1.1\r\nHost: localhost\r\nX-Test: yes\r\n\r\n",8192).unwrap();
-  assert_eq!(p.method,"GET"); assert_eq!(p.target,"/health"); assert_eq!(p.headers[0],("Host","localhost"));
- }
- #[test] fn rejects_bad_version() { assert_eq!(parse_http1_request("GET / HTTP/2\r\n\r\n",8192),Err(ParseError::InvalidRequestLine)); }
- #[test] fn enforces_limit() { assert_eq!(parse_http1_request("GET / HTTP/1.1\r\nLong: value\r\n\r\n",8),Err(ParseError::HeaderTooLarge)); }
- #[test] fn rejects_bad_header() { assert_eq!(parse_http1_request("GET / HTTP/1.1\r\nBroken\r\n\r\n",8192),Err(ParseError::InvalidHeader)); }
+    use super::*;
+
+    #[test]
+    fn parses_http_without_copying_fields() {
+        let input = b"GET /health HTTP/1.1\r\nHost: localhost\r\nX-Test: yes\r\n\r\n";
+        let parsed = parse_http1_request_bytes(input, 8192, 16).unwrap();
+        assert_eq!(parsed.method, b"GET");
+        assert_eq!(parsed.target, b"/health");
+        assert_eq!(parsed.headers[0], (&b"Host"[..], &b"localhost"[..]));
+    }
+
+    #[test]
+    fn rejects_http_bad_version_and_header_injection() {
+        assert_eq!(parse_http1_request("GET / HTTP/2\r\n\r\n", 8192), Err(ParseError::InvalidRequestLine));
+        assert_eq!(parse_http1_request("GET / HTTP/1.1\r\nBad Header: x\r\n\r\n", 8192), Err(ParseError::InvalidHeader));
+        assert_eq!(parse_http1_request("GET / HTTP/1.1\r\n X: folded\r\n\r\n", 8192), Err(ParseError::InvalidHeader));
+    }
+
+    #[test]
+    fn rejects_ambiguous_http_framing_and_header_flood() {
+        assert_eq!(parse_http1_request("POST / HTTP/1.1\r\nContent-Length: 1\r\nTransfer-Encoding: chunked\r\n\r\n", 8192), Err(ParseError::AmbiguousFraming));
+        assert_eq!(parse_http1_request_bytes(b"GET / HTTP/1.1\r\nA: b\r\nB: c\r\n\r\n", 8192, 1), Err(ParseError::TooManyHeaders));
+    }
+
+    #[test]
+    fn rejects_incomplete_http() {
+        assert_eq!(parse_http1_request("GET / HTTP/1.1\r\nHost: x", 8192), Err(ParseError::Incomplete));
+    }
+
+    #[test]
+    fn parses_dns_question() {
+        let packet = [0x12,0x34,0x01,0x00,0x00,0x01,0,0,0,0,0,0,
+            3,b'w',b'w',b'w',7,b'e',b'x',b'a',b'm',b'p',b'l',b'e',3,b'c',b'o',b'm',0,0,1,0,1];
+        let q = parse_dns_question(&packet).unwrap();
+        assert_eq!(q.id, 0x1234); assert_eq!(q.name, "www.example.com");
+        assert_eq!(q.qtype, 1); assert_eq!(q.qclass, 1);
+    }
+
+    #[test]
+    fn rejects_dns_compression_loop() {
+        let packet = [0,1,1,0,0,1,0,0,0,0,0,0,0xC0,0x0C,0,1,0,1];
+        assert_eq!(parse_dns_question(&packet), Err(ParseError::InvalidDnsName));
+    }
+
+    #[test]
+    fn rejects_dns_truncation() {
+        assert_eq!(parse_dns_question(&[0; 8]), Err(ParseError::Incomplete));
+    }
+
+    #[test]
+    fn parses_tls_client_hello_sni() {
+        let mut body = vec![0x03,0x03]; body.extend([0u8; 32]); body.push(0); // session
+        body.extend([0,2,0x13,0x01]); body.extend([1,0]); // cipher + compression
+        let sni = [0,0,0,14,0,12,0,0,9,b'e',b'x',b'a',b'm',b'p',b'l',b'e'];
+        body.extend([(sni.len() >> 8) as u8, sni.len() as u8]); body.extend(sni);
+        let mut hello = vec![1,0,0,0]; let hlen = body.len();
+        hello[1] = ((hlen >> 16) & 0xff) as u8; hello[2] = ((hlen >> 8) & 0xff) as u8; hello[3] = (hlen & 0xff) as u8;
+        hello.extend(body);
+        let mut record = vec![22,3,1,0,0]; let rlen = hello.len();
+        record[3] = (rlen >> 8) as u8; record[4] = rlen as u8; record.extend(hello);
+        assert_eq!(parse_tls_client_hello_sni(&record).unwrap(), Some("example".to_string()));
+    }
+
+    #[test]
+    fn rejects_truncated_tls_record() {
+        assert_eq!(parse_tls_client_hello_sni(&[22,3,1,0,10,1]), Err(ParseError::Incomplete));
+    }
 }
