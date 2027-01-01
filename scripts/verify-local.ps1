@@ -14,8 +14,8 @@ function Step([string]$Name,[scriptblock]$Action){
  $rec=[pscustomobject]@{step=$Name;status=$state;exit_code=$rc;started_utc=$start.ToString("o");finished_utc=$end.ToString("o");log=$log;last_line=$(if($lines.Count){$lines[$lines.Count-1]}else{""})}
  $script:Results.Add($rec);$rec|ConvertTo-Json -Compress|Write-Host;Write-Host "=== STEP END: $Name [$state; exit=$rc] ==="
 }
-function ToolStep([string]$Name,[string]$Tool,[string[]]$Args,[string]$Dir=$RepositoryRoot){
- Step $Name {if(-not(Get-Command $Tool -ErrorAction SilentlyContinue)){throw "Tool missing: $Tool"};Push-Location $Dir;try{& $Tool @Args;if($LASTEXITCODE -ne 0){throw "$Tool exit=$LASTEXITCODE"}}finally{Pop-Location}}
+function ToolStep([string]$Name,[string]$Tool,[string[]]$Arguments,[string]$Dir=$RepositoryRoot){
+ Step $Name {if(-not(Get-Command $Tool -ErrorAction SilentlyContinue)){throw "Tool missing: $Tool"};Push-Location $Dir;try{& $Tool @Arguments;if($LASTEXITCODE -ne 0){throw "$Tool exit=$LASTEXITCODE"}}finally{Pop-Location}}
 }
 Write-Host "ARGOS_LOCAL_VERIFY_BEGIN root=$RepositoryRoot log_dir=$LogDirectory";Write-Host "OS=$([System.Runtime.InteropServices.RuntimeInformation]::OSDescription)"
 foreach($t in @("cmake","ctest","cargo","dotnet","node","npm","git")){if(Get-Command $t -ErrorAction SilentlyContinue){Write-Host "TOOL $t=$(& $t --version 2>&1|Select-Object -First 1)"}else{Write-Host "TOOL $t=NOT_FOUND"}}
