@@ -45,4 +45,21 @@ ASan+UBSan y TSan se ejecutan en configuraciones separadas. No afirmar TSan disp
 
 ## Estado de ejecución al corte
 
-La última ejecución CI consultada para `main` (#199, commit `3ccabe0612c7ad1fe723c3a1f1f4cb9701a8fc14`) finalizó en failure con ocho jobs y cero pasos registrados. Las ejecuciones de PR #200–#202 reproducen el mismo patrón; la descarga de logs devuelve HTTP 404 `BlobNotFound`. Eso se clasifica como **BLOCKED / infraestructura sin ejecución observable**, no como PASS ni como evidencia de un defecto concreto del código. Las pruebas locales completas están **NOT RUN** en esta sesión. Los estados de check no se atribuyen a fallos de código porque no hay pasos ni logs disponibles para diagnosticar la causa.
+Runs #199–#206 terminaron FAILURE en los ocho jobs. En el run #206 los ocho jobs registran cero steps, runner_id 0 y runner_name vacío; sus labels son runners estándar. La descarga de logs devuelve HTTP 404 BlobNotFound. La evidencia es compatible con un fallo anterior a la asignación de runner, pero no identifica causa raíz. Billing, permisos de Actions y Settings no están disponibles desde esta conexión; no se atribuye el fallo al código ni se confirma una causa externa. Las pruebas en HP OMEN siguen NOT RUN. Se añadieron scripts/verify-local.ps1 y scripts/verify-local.sh en PR #7; su ejecución y logs del host son NOT RUN hasta ejecutarlos localmente.
+
+
+## Verificación local integral
+
+Los scripts `scripts/verify-local.ps1` (Windows PowerShell 7+) y `scripts/verify-local.sh` (Linux/macOS) ejecutan configure/build CMake, CTest, Cargo, .NET, el contrato .NET cuando el proyecto existe y build de Studio. Registran logs por paso, exit code, tiempos y resumen. Usar PowerShell:
+
+```powershell
+pwsh -NoProfile -File scripts/verify-local.ps1
+```
+
+o Unix:
+
+```sh
+bash scripts/verify-local.sh
+```
+
+La salida de un script no es evidencia hasta que se adjunten el log completo, SHA del checkout, OS y versiones de herramientas. No ejecutar ni etiquetar como PASS en ausencia de log. Los scripts no prueban captura física, NDISAPI ni rendimiento 1 Gbps.
