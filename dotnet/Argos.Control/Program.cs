@@ -371,6 +371,7 @@ internal static class Program
         1 => "Invalid argument or interface",
         2 => "Capture backend unavailable or permission denied",
         3 => "Native internal error",
+        7 => "Insufficient privileges for packet capture",
         _ => "Unknown capture error"
     };
 
