@@ -12,7 +12,7 @@
 | Windows capture | C11 + NDISAPI C exports | Optional backend source added; requires explicit SDK/import-library configuration and WinpkFilter driver; not yet compiled/verified in CI |
 | Link/network/transport decode | C++20 | Ethernet, up to two VLAN tags, IPv4, IPv6 extension headers, TCP/UDP metadata; bounds checked |
 | TCP reassembly | C++20 | Not implemented |
-| L7 parsing | Rust 1.75+ | Bounded zero-copy HTTP/1 request headers, DNS first-question parser, complete-record TLS ClientHello SNI extraction |
+| L7 parsing | Rust 1.75+ static library | Linked into native engine through a narrow C ABI; packet-level HTTP/1, DNS question and TLS ClientHello SNI parsing |
 | Control plane | .NET 8 | P/Invoke CLI: self-test, doctor, interface listing, live capture and JSON/text counters; service/config/export still pending |
 | Cross-language contract | Versioned C ABI | Opaque engine/capture handles, size-tagged structs, callback-based capture API |
 | CI | GitHub Actions | Windows/Linux native builds; Ubuntu/macOS Bash orchestration; Rust and .NET tests |
@@ -21,8 +21,8 @@
 
 - Linux capture uses AF_PACKET with TPACKET_V3, PACKET_RX_RING, an mmap-mapped block ring, poll, bounded ring geometry, a dedicated capture worker and callback delivery.
 - C++ parses Ethernet II, up to two 802.1Q/802.1ad VLAN tags, IPv4, IPv6 and a bounded set of IPv6 extension headers, then extracts TCP/UDP ports and payload offsets.
-- Rust parsers borrow HTTP header fields from the input buffer, enforce header byte/count limits, reject obsolete folding and conflicting Content-Length/Transfer-Encoding framing, decode a bounded DNS question and extract SNI from a complete TLS ClientHello record.
-- Native tests construct synthetic IPv4/TCP, IPv6/UDP, VLAN and truncation frames. Rust tests cover valid and adversarial parser inputs.
+- CMake builds the Rust static library and links it into the C++ engine. The native hot path invokes Rust parsers for TCP destination port 80, UDP port 53 and TCP destination port 443. HTTP fields are borrowed zero-copy slices; DNS name and TLS SNI outputs use bounded inline buffers.
+- Native integration tests construct synthetic IPv4/TCP HTTP and IPv4/UDP DNS frames and assert the Rust L7 counters. Rust tests cover valid and adversarial HTTP, DNS, TLS and C ABI inputs.
 - The native capture worker can feed packet bytes directly into the C++ decoder without a per-packet managed transition. The .NET CLI polls native atomic counters once per second. The optional external callback receives borrowed packet memory valid only during its callback invocation.
 
 ## Build
@@ -58,13 +58,13 @@ Live capture requires a Linux kernel with AF_PACKET/TPACKET_V3 support and suffi
 - macOS builds use the explicit unsupported capture adapter; macOS is currently a compile/orchestration validation platform, not a supported live-capture target.
 - TCP reassembly (out-of-order segments, retransmissions, overlaps, gaps, timeouts and flow eviction) is not implemented.
 - HTTP parser handles request headers only. It does not parse bodies, HTTP/2, HTTP/3, chunked bodies or reassemble TCP streams.
-- TLS parser extracts SNI only when a complete ClientHello is available in one TLS record. Fragmented TLS handshake assembly and QUIC Initial parsing are not implemented.
+- Rust TLS parser extracts SNI only when a complete ClientHello is available in one TLS record and one TCP payload. TCP reassembly, fragmented TLS handshake assembly and QUIC Initial parsing are not implemented.
 - DNS parser currently returns the first question; full response/resource-record decoding, EDNS, TCP DNS and DNS-over-HTTPS are pending.
 - TLS decryption via SSLKEYLOGFILE, PCAP/PCAPNG writing, JSONL, Prometheus metrics, SIEM integrations and Windows Service hosting are not implemented.
 - No 1 Gbps line-rate/no-loss claim is made. It requires reproducible packet-rate, loss-counter, CPU, memory and duration benchmarks on specified NICs/drivers/OS builds.
 
 ## ABI
 
-Public contract: include/argos/argos_abi.h. ABI version: 0x00020000. Public structures begin with struct_size; C++ types do not cross the ABI. Opaque handles are allocated and released by the native library. The capture callback's packet pointer is borrowed and valid only for the callback duration.
+Public contract: include/argos/argos_abi.h. ABI version: 0x00020000. Public structures begin with struct_size; C++ types do not cross the ABI. Opaque handles are allocated and released by the native library. A separate internal Rust FFI contract uses bounded input lengths and caller-owned result structs; it does not transfer Rust allocations or references across the boundary. The optional capture callback's packet pointer is borrowed and valid only for the callback duration.
 
 See docs/ARCHITECTURE.md and SECURITY.md.
