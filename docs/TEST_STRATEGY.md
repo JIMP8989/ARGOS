@@ -28,50 +28,32 @@
 
 ## Reproducibilidad
 
-Toda evidencia de pruebas debe incluir:
-1. commit SHA exacto;
-2. OS y versión;
-3. compilador/runtime y versión;
-4. configuración CMake/Cargo/.NET/npm;
-5. comando literal;
-6. código de salida;
-7. resumen de tests ejecutados/pasados/fallidos;
-8. logs o artefactos sin secretos;
-9. limitaciones (por ejemplo, SIMULATED vs hardware).
+Toda evidencia debe incluir commit SHA exacto, OS y versión, compilador/runtime, configuración, comando literal, código de salida, resumen, logs y limitaciones. Distinguir SIMULATED de hardware real.
 
 ## Sanitizadores
 
-ASan+UBSan y TSan se ejecutan en configuraciones separadas. No afirmar TSan disponible en Windows ni mezclar TSan con ASan. El soporte real depende del compilador, runtime y host; un configure exitoso no es una ejecución de pruebas.
+ASan+UBSan y TSan se ejecutan en configuraciones separadas. No afirmar TSan disponible en Windows ni mezclar TSan con ASan. El soporte real depende del compilador, runtime y host.
 
-## Estado de ejecución al corte
+## Estado de ejecución
 
-Runs #199–#223 terminan FAILURE en los ocho jobs consultados. En los runs #206–#223 los jobs reportan cero steps, runner_id 0 y runner_name vacío; los labels son runners estándar. La API de logs devolvió HTTP 404 BlobNotFound en los runs inspeccionados. Billing, permisos, Settings y la UI autenticada no están disponibles desde esta conexión; la causa raíz de CI es NO IDENTIFICABLE, no un defecto del código ni un bloqueo externo confirmado.
+Los runs #226–#231 terminaron FAILURE en los ocho jobs. En todos los jobs inspeccionados: `runner_id=0`, `runner_name=""`, `steps=[]`. El workflow está activo y usa labels estándar. La causa raíz no está identificada; no hay evidencia que permita atribuirlo a billing, permisos o código. La API de logs no proporcionó contenido utilizable.
 
-El propietario fusionó PR #2–#6. Esas fusiones integran cambios, pero no transforman pruebas NOT RUN en PASS. Los scripts locales se añadieron en PR #7; ejecución en HP OMEN NOT RUN. PR #11 añade protección engine/capture y test sintético; CMake/CTest NOT RUN.
+PR #2–#9, #11 y #12 están MERGED en main; PR #10 está cerrada como supersedida. Ninguna de esas fusiones convierte NOT RUN en PASS.
 
 ## Verificación local integral
 
-Los scripts `scripts/verify-local.ps1` (Windows PowerShell 7+) y `scripts/verify-local.sh` (Linux/macOS) ejecutan configure/build CMake, CTest, Cargo, .NET, el contrato .NET cuando el proyecto existe y build de Studio. Registran logs por paso, exit code, tiempos y resumen. Usar PowerShell:
+Los scripts `scripts/verify-local.ps1` (PowerShell 7+) y `scripts/verify-local.sh` (Linux/macOS) ejecutan CMake configure/build, CTest, Cargo, .NET, contrato .NET y build de Studio. Guardan logs por paso y un resumen con estado/código de salida.
+
+Windows:
 
 ```powershell
 pwsh -NoProfile -File scripts/verify-local.ps1
 ```
 
-o Unix:
+Linux/macOS:
 
 ```sh
 bash scripts/verify-local.sh
 ```
 
-La salida de un script no es evidencia hasta que se adjunten el log completo, SHA del checkout, OS y versiones de herramientas. No ejecutar ni etiquetar como PASS en ausencia de log. Los scripts no prueban captura física, NDISAPI ni rendimiento 1 Gbps.
-
-## Estado de verificación tras merges
-
-- Main actual: 7338d7e50ddf418d8d3267e7dbfcc827c393d2f1.
-- PR #2 (ARG-009), #3 (ARG-016), #4 (ARG-012), #5 (ARG-002) y #6 (ARG-013): MERGED por el propietario.
-- No existe evidencia de tests PASS para esos merges; los runs de main #214–#219 siguen con ocho jobs FAILURE y cero steps.
-- PR #7: scripts locales; ejecución host NOT RUN.
-- PR #8 y #9: documentos de diseño; sin implementación.
-- PR #11: ARG-010 code + regression test; NOT RUN.
-- PR #10: cerrado sin merge, supersedido por PR #11.
-
+Los scripts no prueban captura física, NDISAPI ni rendimiento 1 Gbps. CTest y Studio deben quedar BLOCKED si falla su prerrequisito; no deben ejecutarse sobre artefactos obsoletos. La ejecución en HP OMEN continúa NOT RUN.

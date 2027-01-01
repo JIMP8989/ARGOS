@@ -109,7 +109,7 @@ The current visual shell includes an operational overview, traffic charts, proto
 ## Canonical repository workflow
 
 - **`main` is the only canonical development and integration branch.**
-- Implement changes on short-lived, focused branches and open one pull request per logical finding.
-- Merge into `main` only after review and required CI checks pass. Do not push routine implementation changes directly to `main`.
-- Historical branches are not sources of truth. Before importing anything from one, compare it against `main` and preserve only demonstrably unique content.
+- **All canonical changes are integrated directly into `main`.** Do not create parallel development branches or pull requests for routine work.
+- Before importing historical work, compare it against `main` and preserve only demonstrably unique, relevant content.
+- Run the local verification suite before declaring a change PASS. A CI failure before runner assignment is not a build/test failure.
 - Current consolidation audit: `docs/MAIN_CONSOLIDATION.md`.
