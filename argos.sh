@@ -49,7 +49,7 @@ native_library() {
     Darwin) name='libargos_engine.dylib' ;;
     *) return 1 ;;
   esac
-  find "$BUILD_DIR" -type f -name "$name" -print -quit 2>/dev/null
+  find "$BUILD_DIR" -name "$name" -print -quit 2>/dev/null
 }
 set_native_path() {
   local library="$1" directory
