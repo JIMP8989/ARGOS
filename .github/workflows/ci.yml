@@ -59,6 +59,8 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - run: dotnet build dotnet/Argos.Control/Argos.Control.csproj --configuration Release
+      - name: Test capture JSON output contract
+        run: dotnet run --project dotnet/Argos.Control.Tests/Argos.Control.Tests.csproj --configuration Release
 
   powershell-orchestrator:
     name: PowerShell orchestrator (windows-latest)
