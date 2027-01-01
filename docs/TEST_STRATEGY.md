@@ -45,4 +45,4 @@ ASan+UBSan y TSan se ejecutan en configuraciones separadas. No afirmar TSan disp
 
 ## Estado de ejecución al corte
 
-La última ejecución CI consultada para `main` (commit `df270c6ad113570a6edd9434f031e7b9447d0bba`) finalizó en failure con jobs sin pasos registrados. Eso se clasifica como **BLOCKED / infraestructura sin ejecución observable**, no como PASS ni como evidencia de un defecto concreto del código. Las pruebas locales completas están **NOT RUN** en esta sesión.
+La última ejecución CI consultada para `main` (#199, commit `3ccabe0612c7ad1fe723c3a1f1f4cb9701a8fc14`) finalizó en failure con ocho jobs y cero pasos registrados. Las ejecuciones de PR #200–#202 reproducen el mismo patrón; la descarga de logs devuelve HTTP 404 `BlobNotFound`. Eso se clasifica como **BLOCKED / infraestructura sin ejecución observable**, no como PASS ni como evidencia de un defecto concreto del código. Las pruebas locales completas están **NOT RUN** en esta sesión. Los estados de check no se atribuyen a fallos de código porque no hay pasos ni logs disponibles para diagnosticar la causa.
