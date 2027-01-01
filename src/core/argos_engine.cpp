@@ -2,7 +2,6 @@
 #include "argos_rust_ffi.h"
 
 #include <algorithm>
-#include <atomic>
 #include <array>
 #include <atomic>
 #include <cstddef>
