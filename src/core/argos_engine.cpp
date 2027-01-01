@@ -1,5 +1,10 @@
 #include "argos/argos_abi.h"
 #include "argos_rust_ffi.h"
+#include "argos_engine_internal.h"
+
+#if defined(ARGOS_BUILD_TESTS)
+#include "argos_engine_test.h"
+#endif
 
 #include <algorithm>
 #include <array>
@@ -9,10 +14,14 @@
 #include <cstdio>
 #include <cstring>
 #include <new>
+#include <mutex>
 
 struct argos_engine {
   uint32_t max_flows;
   uint32_t flags;
+  std::mutex lifecycle_mutex;
+  uint32_t active_capture_count{0};
+  bool destroy_requested{false};
   std::atomic<uint64_t> packets_processed{0};
   std::atomic<uint64_t> bytes_processed{0};
   std::atomic<uint64_t> packets_parsed{0};
@@ -200,7 +209,47 @@ extern "C" int32_t ARGOS_CALL argos_engine_create(const argos_engine_config* con
   return ARGOS_STATUS_OK;
 }
 
-extern "C" void ARGOS_CALL argos_engine_destroy(argos_engine* engine) { delete engine; }
+extern "C" int32_t ARGOS_CALL argos_engine_capture_acquire_internal(argos_engine* engine) {
+  if (engine == nullptr) return ARGOS_STATUS_INVALID_ARGUMENT;
+  std::lock_guard<std::mutex> lock(engine->lifecycle_mutex);
+  if (engine->destroy_requested) return ARGOS_STATUS_INVALID_ARGUMENT;
+  if (engine->active_capture_count == UINT32_MAX) return ARGOS_STATUS_LIMIT_EXCEEDED;
+  ++engine->active_capture_count;
+  return ARGOS_STATUS_OK;
+}
+
+extern "C" int32_t ARGOS_CALL argos_engine_capture_release_internal(argos_engine* engine) {
+  if (engine == nullptr) return ARGOS_STATUS_INVALID_ARGUMENT;
+  std::lock_guard<std::mutex> lock(engine->lifecycle_mutex);
+  if (engine->active_capture_count == 0) return ARGOS_STATUS_INVALID_ARGUMENT;
+  --engine->active_capture_count;
+  return ARGOS_STATUS_OK;
+}
+
+extern "C" int32_t ARGOS_CALL argos_engine_try_destroy(argos_engine* engine) {
+  if (engine == nullptr) return ARGOS_STATUS_INVALID_ARGUMENT;
+  {
+    std::lock_guard<std::mutex> lock(engine->lifecycle_mutex);
+    if (engine->active_capture_count != 0) return ARGOS_STATUS_BUSY;
+    engine->destroy_requested = true;
+  }
+  delete engine;
+  return ARGOS_STATUS_OK;
+}
+
+extern "C" void ARGOS_CALL argos_engine_destroy(argos_engine* engine) {
+  /* Preserve the legacy ABI while refusing to free an engine still used by capture. */
+  (void)argos_engine_try_destroy(engine);
+}
+
+#if defined(ARGOS_BUILD_TESTS)
+extern "C" ARGOS_API int32_t ARGOS_CALL argos_engine_test_acquire_capture(argos_engine* engine) {
+  return argos_engine_capture_acquire_internal(engine);
+}
+extern "C" ARGOS_API int32_t ARGOS_CALL argos_engine_test_release_capture(argos_engine* engine) {
+  return argos_engine_capture_release_internal(engine);
+}
+#endif
 
 extern "C" int32_t ARGOS_CALL argos_engine_get_info(argos_engine* engine,
                                                       argos_engine_info* out_info) {
