@@ -313,7 +313,7 @@ mod empty_headers_test {
     use super::*;
     #[test]
     fn accepts_http_request_without_headers() {
-        let parsed = parse_http1_request("GET / HTTP/1.0\\r\\n\\r\\n", 1024).unwrap();
+        let parsed = parse_http1_request("GET / HTTP/1.0\r\n\r\n", 1024).unwrap();
         assert!(parsed.headers.is_empty());
     }
 }
