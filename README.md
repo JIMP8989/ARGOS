@@ -48,13 +48,27 @@ Convenience orchestrators:
 
 Supported orchestrator commands: setup, doctor, build, test, run self-test/doctor/interfaces/capture, dev, release, clean, and help.
 
+
+### Optional Windows NDISAPI build
+
+With the NDISAPI SDK/library already obtained and the WinpkFilter driver separately installed by an administrator:
+
+    $env:ARGOS_WITH_NDISAPI = "1"
+    $env:ARGOS_NDISAPI_INCLUDE_DIR = "C:\\path\\to\\ndisapi\\include"
+    $env:ARGOS_NDISAPI_LIBRARY = "C:\\path\\to\\ndisapi.lib"
+    pwsh ./argos.ps1 build
+    pwsh ./argos.ps1 run interfaces
+    pwsh ./argos.ps1 run capture --interface "{ADAPTER-GUID}" --seconds 30
+
+The Windows adapter source has not yet been compiled or exercised against a pinned NDISAPI SDK, installed driver and Windows 11 machine. Treat this as an integration candidate until that hardware/driver validation is completed.
+
 ## Linux capture permissions
 
 Live capture requires a Linux kernel with AF_PACKET/TPACKET_V3 support and sufficient privileges (normally root or CAP_NET_RAW). ARGOS does not automatically elevate privileges or install capabilities. Grant only the minimum required permission in a controlled environment. The current implementation captures on a named interface. Kernel PACKET_STATISTICS counters (packets, drops and queue freezes) are exposed on Linux; promiscuous mode, hardware timestamping, fanout/worker scaling and RSS-aware multi-queue capture are not yet implemented.
 
 ## Important limitations
 
-- Windows capture has an optional C11 adapter that calls the NDISAPI C exports. It is disabled by default and has not yet been compiled or exercised against a Windows 11 host/driver. Enable with CMake ARGOS_WITH_NDISAPI=ON and provide ARGOS_NDISAPI_INCLUDE_DIR (containing Common.h) and ARGOS_NDISAPI_LIBRARY (NDISAPI .lib library). WinpkFilter driver installation is separate; review its driver licensing/distribution terms before shipping.
+- Windows capture has an optional C11 adapter that calls the NDISAPI C exports. It is disabled by default and has not yet been compiled or exercised against a Windows 11 host/driver. Enable with CMake ARGOS_WITH_NDISAPI=ON and provide ARGOS_NDISAPI_INCLUDE_DIR (containing Common.h) and ARGOS_NDISAPI_LIBRARY (NDISAPI .lib library). WinpkFilter driver installation is separate; the NDISAPI project explicitly documents that its user-mode library requires the driver to be installed separately. Review the driver's own licensing/distribution terms before shipping.
 - macOS builds use the explicit unsupported capture adapter; macOS is currently a compile/orchestration validation platform, not a supported live-capture target.
 - TCP reassembly (out-of-order segments, retransmissions, overlaps, gaps, timeouts and flow eviction) is not implemented.
 - HTTP parser handles request headers only. It does not parse bodies, HTTP/2, HTTP/3, chunked bodies or reassemble TCP streams.
