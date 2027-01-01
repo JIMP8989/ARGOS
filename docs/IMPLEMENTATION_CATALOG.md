@@ -23,6 +23,7 @@ Los estados se asignan por capacidad, no por nombre de archivo. Los módulos exi
 | Captura Windows | `src/capture/argos_capture_windows.c` | PARTIAL: adaptador opcional; SDK, import library y driver reales no validados |
 | Captura macOS | `src/core/argos_capture_stub.c` | PLANNED |
 | Decoder L2-L4 | `src/core/argos_engine.cpp` | PARTIAL: Ethernet/VLAN/IP/TCP/UDP; sin pipeline de reassembly |
+| Engine/capture lifetime | `src/core/argos_engine.cpp`, `src/core/argos_engine_internal.h`, capture backends | PARTIAL: refcount guard + try_destroy + regression test added in PR; test execution NOT RUN |
 | BufferPool | `src/core/argos_buffer_pool.h/.cpp` | IMPLEMENTED: pool acotado y handles generacionales; NOT RUN integral |
 | Checksum | `src/core/argos_checksum.h/.cpp` | IMPLEMENTED como primitiva; integración al camino de paquetes pendiente |
 | ICMP | `src/core/argos_icmp.h/.cpp` | IMPLEMENTED como parser/clasificador; conexión al motor pendiente |
