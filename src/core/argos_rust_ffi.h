@@ -7,6 +7,13 @@
 extern "C" {
 #endif
 
+#define ARGOS_RUST_STATUS_OK 0
+#define ARGOS_RUST_STATUS_INCOMPLETE 1
+#define ARGOS_RUST_STATUS_MALFORMED 2
+#define ARGOS_RUST_STATUS_TOO_LARGE 3
+#define ARGOS_RUST_STATUS_AMBIGUOUS 4
+#define ARGOS_RUST_STATUS_NO_MATCH 5
+
 typedef struct argos_rust_parse_result {
   uint32_t struct_size;
   int32_t status;
