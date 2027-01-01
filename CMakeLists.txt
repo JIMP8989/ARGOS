@@ -100,7 +100,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 elseif(WIN32)
   # Rust's MSVC static library references Windows system APIs that must be
   # resolved by the final native shared-library link.
-  target_link_libraries(argos_engine PRIVATE ws2_32 userenv ntdll kernel32)
+  target_link_libraries(argos_engine PRIVATE ws2_32 userenv ntdll kernel32 synchronization)
   if(ARGOS_WITH_NDISAPI)
     target_include_directories(argos_engine PRIVATE "${ARGOS_NDISAPI_INCLUDE_DIR}")
     target_link_libraries(argos_engine PRIVATE "${ARGOS_NDISAPI_LIBRARY}")
