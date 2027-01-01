@@ -140,10 +140,13 @@ cmd_test() {
   ok 'All implemented test suites passed.'
 }
 cmd_run() {
-  [[ $# -eq 1 && "$1" == 'self-test' ]] || die 'Only run self-test is implemented. The packet-capture CLI does not exist.'
-  local library; library="$(native_library || true)"
-  if [[ -z "$library" ]]; then
-    warn 'Native library not found; building required targets first.'
+  if (($# != 1)); then die 'Only run self-test is implemented. The packet-capture CLI does not exist.'; fi
+  if [[ "$1" != 'self-test' ]]; then die 'Only run self-test is implemented. The packet-capture CLI does not exist.'; fi
+  local library app
+  library="$(native_library || true)"
+  app="$ROOT/dotnet/Argos.Control/bin/$BUILD_CONFIG/net8.0/Argos.Control.dll"
+  if [[ -z "$library" || ! -f "$app" ]]; then
+    warn 'Native library or .NET control-plane build is missing; building required targets first.'
     cmd_build; library="$(native_library)"
   fi
   set_native_path "$library"
