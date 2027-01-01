@@ -22,6 +22,12 @@ jobs:
         run: cmake -S . -B build -DARGOS_BUILD_TESTS=ON
       - name: Build
         run: cmake --build build --config Release --parallel
+      - name: Report Windows capture validation boundary
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          "### Windows capture validation" >> $env:GITHUB_STEP_SUMMARY
+          "**NDISAPI: NOT VERIFIED.** This job builds the default stub with ARGOS_WITH_NDISAPI=OFF; it does not compile or exercise the NDISAPI adapter or install a driver." >> $env:GITHUB_STEP_SUMMARY
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
   orchestrator:
