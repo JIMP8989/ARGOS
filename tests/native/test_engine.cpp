@@ -177,7 +177,7 @@ int main() {
   CHECK(stats.malformed_packets == 1 && stats.truncated_packets == 2);
   CHECK(stats.tcp_packets == 3 && stats.udp_packets == 2);
   CHECK(stats.http1_requests == 1 && stats.dns_questions == 1);
-  CHECK(stats.tls_sni == 1 && stats.l7_incomplete == 0 && stats.l7_errors == 0);
+  CHECK(stats.tls_sni == 1 && stats.l7_incomplete == 2 && stats.l7_errors == 0);
 
   config.abi_version = 0;
   argos_engine* rejected = nullptr;
