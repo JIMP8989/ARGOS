@@ -1,25 +1,74 @@
 # Architecture and implementation boundaries
 
-- The C ABI is the only supported cross-language boundary.
-- The C++ library owns engine handles and exports C linkage.
-- Rust is currently an independent safe parsing library; no Rust/C++ FFI is claimed.
-- .NET consumes the C ABI through P/Invoke.
-- No packet capture adapter exists yet.
+ARGOS is a staged network inspection pipeline. The versioned C ABI is the only supported cross-language boundary.
+
+## Data path
+
+```text
+NIC / NDIS or Linux packet socket
+  -> C11 capture adapter
+  -> callback (borrowed packet bytes + timestamp + captured/wire lengths)
+  -> C++20 bounded L2-L4 decoder
+  -> flow table and TCP reassembly (planned)
+  -> Rust L7 parsers (HTTP / DNS / TLS metadata)
+  -> C# control plane, policy, output and integrations
+```
+
+## Current platform matrix
+
+| Platform | Capture implementation | Status |
+|---|---|---|
+| Linux | AF_PACKET + TPACKET_V3 + PACKET_RX_RING + mmap + poll | Implemented; requires CAP_NET_RAW or equivalent privilege |
+| Windows | NDISAPI/WinpkFilter adapter | Not implemented; current C stub returns UNSUPPORTED |
+| macOS | Native capture adapter | Not implemented; current C stub returns UNSUPPORTED |
+
+The Linux adapter uses a bounded block ring and a dedicated pthread. Packet bytes passed to the callback are borrowed from the mmap ring and are valid only until that callback returns. Any asynchronous consumer must copy into an owned bounded buffer before returning. Shutdown signals the worker, joins it, unmaps the ring and closes the socket.
+
+The Linux backend does not currently enable promiscuous mode, configure fanout, expose kernel packet/drop statistics, request hardware timestamps or guarantee line-rate operation. A successful socket/ring initialization is not evidence of zero packet loss.
+
+## Native packet decoder
+
+The C++20 engine currently validates and extracts metadata from:
+- Ethernet II.
+- Up to two 802.1Q/802.1ad VLAN tags.
+- IPv4 header length, total length and fragment metadata.
+- IPv6 base header and a bounded chain of selected extension headers.
+- TCP data offset and source/destination ports.
+- UDP length and source/destination ports.
+
+Offsets returned in argos_packet_info are relative to the beginning of the captured Ethernet frame. The decoder does not yet validate IP/TCP/UDP checksums, perform IP fragment reassembly, decode ICMP, or assemble TCP streams. Truncated and malformed frames fail with explicit status codes.
+
+## Rust protocol layer
+
+Rust remains safe-code-only (forbid unsafe code) and dependency-free at this stage:
+- HTTP/1 request headers are parsed from byte slices without copying field data. Header bytes and count are bounded. Obsolete line folding and conflicting Content-Length/Transfer-Encoding framing are rejected.
+- DNS parser resolves a bounded first question, including compression pointers with loop/jump limits.
+- TLS parser extracts SNI from a complete ClientHello contained in one TLS record. TCP stream and multi-record handshake assembly remain upstream responsibilities and are not yet implemented.
+
+These parsers are not yet connected to the C++ engine through an FFI. The current C ABI is used by .NET for the native engine smoke test; Rust remains a separately tested library.
+
+## Control plane
+
+.NET 8 currently provides only a P/Invoke ABI smoke-test CLI. Configuration, interface discovery UI, lifecycle orchestration, bounded queues, output sinks, Windows Service hosting and SIEM integrations are future work.
 
 ## ABI rules
+
 1. Public structures carry a size field.
-2. ABI version mismatches return `ARGOS_STATUS_UNSUPPORTED`.
+2. ABI version mismatches return ARGOS_STATUS_UNSUPPORTED.
 3. Handles are allocated and released by the native library.
 4. No C++ standard-library types cross the ABI.
 5. Exported functions use C linkage and an explicit calling convention.
+6. Callback packet memory is borrowed and valid only for the callback duration.
+7. Any cross-thread retention requires an owned copy and explicit queue bounds.
 
-## Planned increments
-1. Windows and Linux capture adapters with privilege checks and deterministic shutdown.
-2. Packet normalization and bounded buffer ownership.
-3. Ethernet, IPv4/IPv6, TCP/UDP parsing and adversarial-length tests.
-4. Flow table, TCP reassembly, timeout and memory-pressure policy.
-5. Rust DNS, HTTP and TLS metadata parsers.
-6. C# configuration, diagnostics and structured export.
-7. Benchmarks, fuzzing, SBOM and release signing.
+## Next engineering increments
+
+1. Complete and test Linux capture statistics, packet-ring overflow visibility, shutdown races and malformed ring metadata handling.
+2. Implement Windows capture behind a separately packaged and legally reviewed NDISAPI/WinpkFilter dependency; never silently install its driver.
+3. Add C++ IP fragment handling and a bounded TCP flow table/reassembler with explicit overlap, retransmission, gap, timeout and eviction policies.
+4. Connect Rust parsers to the engine through a reviewed stable C ABI or static-library boundary, with explicit buffer lifetime and size contracts.
+5. Complete DNS response/resource-record decoding, TLS handshake fragmentation and HTTP message/body framing.
+6. Add C# configuration, diagnostics, bounded orchestration, PCAPNG/JSONL and Prometheus output.
+7. Add fuzzing, sanitizer builds, property tests, packet replay tests, performance benchmarks, SBOM and signed release packaging.
 
 Each increment requires executable tests before it is described as implemented.
