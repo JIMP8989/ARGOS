@@ -24,7 +24,7 @@ NIC / NDIS or Linux packet socket
 
 The Linux adapter uses a bounded block ring and a dedicated pthread. Packet bytes passed to the callback are borrowed from the mmap ring and are valid only until that callback returns. Any asynchronous consumer must copy into an owned bounded buffer before returning. Shutdown signals the worker, joins it, unmaps the ring and closes the socket.
 
-The Linux backend does not currently enable promiscuous mode, configure fanout, expose kernel packet/drop statistics, request hardware timestamps or guarantee line-rate operation. A successful socket/ring initialization is not evidence of zero packet loss.
+The Linux backend exposes PACKET_STATISTICS packet/drop/freeze counters. It does not currently enable promiscuous mode, configure fanout, request hardware timestamps or guarantee line-rate operation. A successful socket/ring initialization is not evidence of zero packet loss.
 
 ## Native packet decoder
 
@@ -63,7 +63,7 @@ These parsers are not yet connected to the C++ engine through an FFI. The curren
 
 ## Next engineering increments
 
-1. Complete and test Linux capture statistics, packet-ring overflow visibility, shutdown races and malformed ring metadata handling.
+1. Complete and test Linux capture statistics, packet-ring overflow visibility, shutdown races and malformed ring metadata handling; validate counter semantics against controlled packet injection.
 2. Compile and test the optional Windows NDISAPI adapter against a pinned SDK/import library and a supported WinpkFilter driver on Windows 11; never silently install its driver.
 3. Add C++ IP fragment handling and a bounded TCP flow table/reassembler with explicit overlap, retransmission, gap, timeout and eviction policies.
 4. Connect Rust parsers to the engine through a reviewed stable C ABI or static-library boundary, with explicit buffer lifetime and size contracts.
