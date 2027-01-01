@@ -112,9 +112,12 @@ int32_t ARGOS_CALL argos_capture_start(
   const uint32_t retire_timeout = config != NULL && config->retire_timeout_ms != 0
       ? config->retire_timeout_ms : 64U;
 
-  if (block_size < (uint32_t)page_size || block_size % (uint32_t)page_size != 0 ||
-      block_count == 0 || block_count > 64 || frame_size < TPACKET3_HDRLEN ||
-      frame_size % TPACKET_ALIGNMENT != 0 || block_size % frame_size != 0)
+  const uint64_t ring_bytes = (uint64_t)block_size * (uint64_t)block_count;
+  if (block_size < (uint32_t)page_size || block_size > 64U * 1024U * 1024U ||
+      block_size % (uint32_t)page_size != 0 || block_count == 0 || block_count > 64 ||
+      ring_bytes > 1024ULL * 1024ULL * 1024ULL || retire_timeout > 60000U ||
+      frame_size < TPACKET3_HDRLEN || frame_size % TPACKET_ALIGNMENT != 0 ||
+      block_size % frame_size != 0)
     return ARGOS_STATUS_INVALID_ARGUMENT;
 
   struct argos_capture* capture = (struct argos_capture*)calloc(1, sizeof(*capture));
