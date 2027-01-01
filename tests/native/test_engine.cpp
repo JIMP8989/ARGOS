@@ -79,8 +79,10 @@ int main() {
   config.abi_version = 0;
   argos_engine* rejected = nullptr;
   CHECK(argos_engine_create(&config, &rejected) == ARGOS_STATUS_UNSUPPORTED && rejected == nullptr);
-  CHECK(argos_capture_open("test0") == ARGOS_STATUS_UNSUPPORTED);
   CHECK(argos_capture_open(nullptr) == ARGOS_STATUS_INVALID_ARGUMENT);
+  argos_capture* capture = nullptr;
+  CHECK(argos_capture_start(nullptr, nullptr, nullptr, nullptr, &capture) == ARGOS_STATUS_INVALID_ARGUMENT);
+  CHECK(capture == nullptr);
   argos_engine_destroy(engine);
   return 0;
 }
