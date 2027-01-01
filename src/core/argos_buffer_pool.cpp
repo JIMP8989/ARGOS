@@ -1,12 +1,11 @@
 // =============================================================================
 // ARGOS — BufferPool implementation (C++20)
 // =============================================================================
-// La freelist usa índices almacenados en un vector reservado al construir.
-// No hay nodos enlazados dentro de los bloques: así acquire() nunca lee memoria
-// que otro hilo pueda sobrescribir durante un release(), y no existe ABA.
+// La freelist contiene índices en un vector cuya capacidad se reserva durante
+// el constructor. La metadata de generación evita que un handle duplicado y
+// retrasado libere un bloque que ya fue reasignado a otro consumidor.
 //
-// Coste por operación: O(1) amortizado y sin asignación dinámica después de
-// construir el pool. La sincronización usa mutex; no se anuncia lock-free.
+// Las secciones críticas son O(1). El diseño es thread-safe, pero no lock-free.
 // =============================================================================
 #include "argos_buffer_pool.h"
 
@@ -16,7 +15,6 @@
 
 namespace argos::memory {
 namespace {
-
 constexpr std::size_t kAlignment = alignof(std::max_align_t);
 
 [[nodiscard]] std::size_t aligned_stride(std::size_t size) {
@@ -27,7 +25,6 @@ constexpr std::size_t kAlignment = alignof(std::max_align_t);
         throw std::length_error("BufferPool: block size alignment overflow");
     return size + padding;
 }
-
 } // namespace
 
 BufferPool::BufferPool(std::size_t block_size, std::size_t block_count)
@@ -41,83 +38,69 @@ BufferPool::BufferPool(std::size_t block_size, std::size_t block_count)
         throw std::length_error("BufferPool: arena size overflow");
 
     arena_size_ = stride_ * block_count_;
-    // Reservar primero todos los metadatos. Si algo falla, el constructor no
-    // publica un objeto parcialmente inicializado.
     free_indices_.reserve(block_count_);
     allocated_.assign(block_count_, std::uint8_t{0});
+    generations_.assign(block_count_, std::uint64_t{0});
     arena_.reset(new std::byte[arena_size_]);
 
-    // Insertar al revés: el primer acquire obtiene el slot 0, de forma estable.
+    // El primer acquire() obtiene el índice cero: orden inicial determinista.
     for (std::size_t i = block_count_; i > 0; --i)
         free_indices_.push_back(i - 1);
 }
 
-std::byte* BufferPool::acquire() noexcept {
+BufferHandle BufferPool::acquire() noexcept {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (free_indices_.empty()) {
-        total_exhausted_.fetch_add(1, std::memory_order_relaxed);
-        return nullptr;
+
+    while (!free_indices_.empty()) {
+        const std::size_t index = free_indices_.back();
+        free_indices_.pop_back();
+
+        // No permitir wrap-around: al agotar 2^64 generaciones el slot se
+        // retira permanentemente en lugar de volver a validar handles antiguos.
+        if (generations_[index] == std::numeric_limits<std::uint64_t>::max())
+            continue;
+        if (allocated_[index] != 0) {
+            invalid_releases_.fetch_add(1, std::memory_order_relaxed);
+            continue; // Invariante rota: no entregar el slot potencialmente duplicado.
+        }
+
+        ++generations_[index];
+        allocated_[index] = 1;
+        ++in_use_;
+        total_acquires_.fetch_add(1, std::memory_order_relaxed);
+        return {arena_.get() + index * stride_, index, generations_[index]};
     }
 
-    const std::size_t index = free_indices_.back();
-    free_indices_.pop_back();
-
-    // La marca se cambia bajo el mismo mutex que protege la freelist.
-    // Por construcción, un índice libre siempre debe estar marcado como libre.
-    if (allocated_[index] != 0) {
-        // Invariante interna rota: no entregar memoria potencialmente duplicada.
-        // Esta rama no debería ser alcanzable sin corrupción externa del objeto.
-        invalid_releases_.fetch_add(1, std::memory_order_relaxed);
-        return nullptr;
-    }
-    allocated_[index] = 1;
-    ++in_use_;
-    total_acquires_.fetch_add(1, std::memory_order_relaxed);
-    return arena_.get() + index * stride_;
+    total_exhausted_.fetch_add(1, std::memory_order_relaxed);
+    return {};
 }
 
-void BufferPool::release(std::byte* ptr) noexcept {
-    if (ptr == nullptr) return;
-
-    std::size_t index = 0;
-    if (!locate_exact_slot(ptr, index)) {
-        invalid_releases_.fetch_add(1, std::memory_order_relaxed);
-        return;
-    }
+void BufferPool::release(BufferHandle handle) noexcept {
+    if (!handle) return;
 
     std::lock_guard<std::mutex> lock(mutex_);
-    if (allocated_[index] == 0) {
-        // Doble liberación: no insertar otra vez el índice.
+    if (handle.index >= block_count_) {
         invalid_releases_.fetch_add(1, std::memory_order_relaxed);
         return;
     }
 
-    allocated_[index] = 0;
+    const std::byte* expected_address = arena_.get() + handle.index * stride_;
+    if (handle.data != expected_address ||
+        allocated_[handle.index] == 0 ||
+        generations_[handle.index] != handle.generation) {
+        invalid_releases_.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
+
+    allocated_[handle.index] = 0;
     --in_use_;
-    // free_indices_ reservó block_count_ posiciones en el constructor.
-    // Por tanto push_back no necesita asignar memoria en el hot path.
-    free_indices_.push_back(index);
+    // La capacidad se reservó para block_count_; push_back no asigna memoria.
+    free_indices_.push_back(handle.index);
 }
 
 std::size_t BufferPool::in_use() const noexcept {
     std::lock_guard<std::mutex> lock(mutex_);
     return in_use_;
-}
-
-bool BufferPool::locate_exact_slot(const std::byte* ptr,
-                                   std::size_t& index) const noexcept {
-    if (arena_ == nullptr || ptr == nullptr) return false;
-
-    // La resta de enteros evita comparar/substraer punteros no relacionados.
-    const auto address = reinterpret_cast<std::uintptr_t>(ptr);
-    const auto base = reinterpret_cast<std::uintptr_t>(arena_.get());
-    if (address < base) return false;
-
-    const std::uintptr_t offset = address - base;
-    if (offset >= arena_size_) return false;
-    if (offset % stride_ != 0) return false; // rechaza punteros interiores.
-    index = static_cast<std::size_t>(offset / stride_);
-    return index < block_count_;
 }
 
 } // namespace argos::memory

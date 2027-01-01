@@ -1,5 +1,6 @@
 #include "argos_buffer_pool.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -8,7 +9,6 @@
 #include <stdexcept>
 #include <thread>
 #include <vector>
-#include <algorithm>
 
 namespace {
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); std::abort(); } } while (false)
@@ -20,27 +20,32 @@ void test_bounds_and_ownership() {
     CHECK(rejected);
 
     argos::memory::BufferPool pool(37, 4);
-    CHECK(pool.capacity() == 4);
-    CHECK(pool.block_size() == 37);
-    std::array<std::byte*, 4> blocks{};
+    CHECK(pool.capacity() == 4 && pool.block_size() == 37);
+    std::array<argos::memory::BufferHandle, 4> blocks{};
     for (auto& block : blocks) {
         block = pool.acquire();
-        CHECK(block != nullptr);
-        CHECK(reinterpret_cast<std::uintptr_t>(block) % alignof(std::max_align_t) == 0);
+        CHECK(static_cast<bool>(block));
+        CHECK(reinterpret_cast<std::uintptr_t>(block.data) %
+              alignof(std::max_align_t) == 0);
     }
-    CHECK(pool.acquire() == nullptr);
+    CHECK(!pool.acquire());
     CHECK(pool.in_use() == 4);
-    pool.release(blocks[0] + 1);
-    pool.release(reinterpret_cast<std::byte*>(std::uintptr_t{1}));
-    CHECK(pool.in_use() == 4);
+
+    // La copia conserva credenciales antiguas; no puede liberar una nueva lease.
+    const auto stale = blocks[0];
     pool.release(blocks[0]);
     CHECK(pool.in_use() == 3);
-    pool.release(blocks[0]);
-    CHECK(pool.in_use() == 3);
-    CHECK(pool.invalid_releases() == 3);
-    CHECK(pool.acquire() == blocks[0]);
+    const auto replacement = pool.acquire();
+    CHECK(replacement.data == blocks[0].data);
+    CHECK(replacement.generation != stale.generation);
+    pool.release(stale); // stale double-release después de una reasignación.
+    CHECK(pool.in_use() == 4);
+    pool.release({replacement.data + 1, replacement.index, replacement.generation});
+    CHECK(pool.in_use() == 4);
+    CHECK(pool.invalid_releases() == 2);
+
     for (std::size_t i = 1; i < blocks.size(); ++i) pool.release(blocks[i]);
-    pool.release(blocks[0]);
+    pool.release(replacement);
     CHECK(pool.in_use() == 0);
     CHECK(pool.total_exhausted() == 1);
 }
@@ -56,11 +61,11 @@ void test_concurrent_reuse() {
     for (std::size_t t = 0; t < thread_count; ++t) {
         workers.emplace_back([&, t] {
             for (std::size_t i = 0; i < iterations; ++i) {
-                std::byte* block = nullptr;
-                while ((block = pool.acquire()) == nullptr)
+                argos::memory::BufferHandle block{};
+                while (!(block = pool.acquire()))
                     std::this_thread::yield();
-                block[0] = static_cast<std::byte>(t);
-                block[127] = static_cast<std::byte>(i & 0xFFu);
+                block.data[0] = static_cast<std::byte>(t);
+                block.data[127] = static_cast<std::byte>(i & 0xFFu);
                 pool.release(block);
                 ++completed[t];
             }
