@@ -8,3 +8,9 @@
 .idea/
 .DS_Store
 Thumbs.db
+
+# ARGOS Studio
+argos-studio/node_modules/
+argos-studio/dist/
+argos-studio/.env.local
+argos-studio/*.tsbuildinfo

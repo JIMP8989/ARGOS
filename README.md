@@ -82,3 +82,25 @@ Live capture requires a Linux kernel with AF_PACKET/TPACKET_V3 support and suffi
 Public contract: include/argos/argos_abi.h. ABI version: 0x00020000. Public structures begin with struct_size; C++ types do not cross the ABI. Opaque handles are allocated and released by the native library. A separate internal Rust FFI contract uses bounded input lengths and caller-owned result structs; it does not transfer Rust allocations or references across the boundary. The optional capture callback's packet pointer is borrowed and valid only for the callback duration.
 
 See docs/ARCHITECTURE.md and SECURITY.md.
+
+
+## ARGOS Studio — visual observability
+
+ARGOS Studio is the React 18 + TypeScript frontend in `argos-studio/`. It uses Vite, Tailwind CSS, Recharts, Lucide and a custom accessible component layer.
+
+### Run locally
+
+```bash
+cd argos-studio
+npm install
+cp .env.example .env.local
+npm run dev
+```
+
+Open the Vite URL printed by the dev server (normally `http://localhost:5173`). Build with `npm run build`.
+
+### Integration truth
+
+Studio currently runs in explicitly labelled **demo/simulation mode**. The .NET control plane is still a CLI and does not expose REST, WebSocket or Prometheus endpoints. No packets are captured by this UI and no live engine telemetry is displayed. The Settings page documents a proposed API contract; those endpoints are not implemented.
+
+The current visual shell includes an operational overview, traffic charts, protocol distribution, flow filtering and inspection, HTTP/TLS/DNS landing pages, responsive navigation, command search and connection settings. The sample flow table is not virtualized; server-side cursor pagination and virtualization are required before claiming support for 10k live flows.
