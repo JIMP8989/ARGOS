@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -11,6 +12,14 @@
 struct argos_engine {
   uint32_t max_flows;
   uint32_t flags;
+  std::atomic<uint64_t> packets_processed{0};
+  std::atomic<uint64_t> bytes_processed{0};
+  std::atomic<uint64_t> packets_parsed{0};
+  std::atomic<uint64_t> malformed_packets{0};
+  std::atomic<uint64_t> truncated_packets{0};
+  std::atomic<uint64_t> unsupported_packets{0};
+  std::atomic<uint64_t> tcp_packets{0};
+  std::atomic<uint64_t> udp_packets{0};
 };
 
 namespace {
@@ -197,6 +206,25 @@ extern "C" int32_t ARGOS_CALL argos_engine_get_info(argos_engine* engine,
   return ARGOS_STATUS_OK;
 }
 
+extern "C" int32_t ARGOS_CALL argos_engine_get_stats(
+    argos_engine* engine, argos_engine_stats* out_stats) {
+  if (engine == nullptr || out_stats == nullptr ||
+      out_stats->struct_size < sizeof(argos_engine_stats))
+    return ARGOS_STATUS_INVALID_ARGUMENT;
+  const uint32_t struct_size = out_stats->struct_size;
+  std::memset(out_stats, 0, sizeof(*out_stats));
+  out_stats->struct_size = struct_size;
+  out_stats->packets_processed = engine->packets_processed.load(std::memory_order_relaxed);
+  out_stats->bytes_processed = engine->bytes_processed.load(std::memory_order_relaxed);
+  out_stats->packets_parsed = engine->packets_parsed.load(std::memory_order_relaxed);
+  out_stats->malformed_packets = engine->malformed_packets.load(std::memory_order_relaxed);
+  out_stats->truncated_packets = engine->truncated_packets.load(std::memory_order_relaxed);
+  out_stats->unsupported_packets = engine->unsupported_packets.load(std::memory_order_relaxed);
+  out_stats->tcp_packets = engine->tcp_packets.load(std::memory_order_relaxed);
+  out_stats->udp_packets = engine->udp_packets.load(std::memory_order_relaxed);
+  return ARGOS_STATUS_OK;
+}
+
 extern "C" int32_t ARGOS_CALL argos_engine_process_packet(
     argos_engine* engine, const uint8_t* packet, uint32_t captured_length,
     uint32_t wire_length, argos_packet_info* out_info) {
@@ -207,5 +235,21 @@ extern "C" int32_t ARGOS_CALL argos_engine_process_packet(
   const uint32_t struct_size = out_info->struct_size;
   std::memset(out_info, 0, sizeof(*out_info));
   out_info->struct_size = struct_size;
-  return decode_packet(packet, captured_length, wire_length, out_info);
+  engine->packets_processed.fetch_add(1, std::memory_order_relaxed);
+  engine->bytes_processed.fetch_add(captured_length, std::memory_order_relaxed);
+  const int32_t status = decode_packet(packet, captured_length, wire_length, out_info);
+  if (status == ARGOS_STATUS_OK) {
+    engine->packets_parsed.fetch_add(1, std::memory_order_relaxed);
+    if ((out_info->flags & ARGOS_PACKET_FLAG_TCP) != 0)
+      engine->tcp_packets.fetch_add(1, std::memory_order_relaxed);
+    if ((out_info->flags & ARGOS_PACKET_FLAG_UDP) != 0)
+      engine->udp_packets.fetch_add(1, std::memory_order_relaxed);
+  } else if (status == ARGOS_STATUS_MALFORMED_PACKET) {
+    engine->malformed_packets.fetch_add(1, std::memory_order_relaxed);
+  } else if (status == ARGOS_STATUS_TRUNCATED) {
+    engine->truncated_packets.fetch_add(1, std::memory_order_relaxed);
+  } else if (status == ARGOS_STATUS_UNSUPPORTED || status == ARGOS_STATUS_LIMIT_EXCEEDED) {
+    engine->unsupported_packets.fetch_add(1, std::memory_order_relaxed);
+  }
+  return status;
 }
