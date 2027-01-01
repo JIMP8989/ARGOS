@@ -43,6 +43,7 @@ No se ejecutó compilación local integral: este entorno no dispone de .NET SDK 
 - [#6 — ARG-013: documentación y estado de rectificación](https://github.com/JIMP8989/ARGOS/pull/6)
 - [#7 — ARG-001: verificadores locales Windows/Unix](https://github.com/JIMP8989/ARGOS/pull/7) — scripts añadidos; ejecución en HP OMEN NOT RUN.
 - [#8 — ARG-003: diseño TCP reassembly](https://github.com/JIMP8989/ARGOS/pull/8) — diseño únicamente; no implementa reassembly.
+- [#9 — ARG-006: diseño de modos de captura Linux](https://github.com/JIMP8989/ARGOS/pull/9) — diseño únicamente; no implementa flags ni captura física.
 
 ## Evidencia CI consultada
 
