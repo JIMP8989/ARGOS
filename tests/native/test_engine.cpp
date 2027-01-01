@@ -1,4 +1,5 @@
 #include "argos/argos_abi.h"
+#include "argos_engine_test.h"
 
 #include <array>
 #include <cstdio>
@@ -186,6 +187,19 @@ int main() {
   argos_capture* capture = nullptr;
   CHECK(argos_capture_start(nullptr, nullptr, nullptr, nullptr, &capture) == ARGOS_STATUS_INVALID_ARGUMENT);
   CHECK(capture == nullptr);
+
+  /* Simulate two engine-backed capture references without requiring CAP_NET_RAW. */
+  CHECK(argos_engine_test_acquire_capture(engine) == ARGOS_STATUS_OK);
+  CHECK(argos_engine_test_acquire_capture(engine) == ARGOS_STATUS_OK);
+  CHECK(argos_engine_try_destroy(engine) == ARGOS_STATUS_BUSY);
+
+  /* The legacy void API must refuse to free an engine that captures still use. */
   argos_engine_destroy(engine);
+  CHECK(argos_engine_get_info(engine, &engine_info) == ARGOS_STATUS_OK);
+
+  CHECK(argos_engine_test_release_capture(engine) == ARGOS_STATUS_OK);
+  CHECK(argos_engine_try_destroy(engine) == ARGOS_STATUS_BUSY);
+  CHECK(argos_engine_test_release_capture(engine) == ARGOS_STATUS_OK);
+  CHECK(argos_engine_try_destroy(engine) == ARGOS_STATUS_OK);
   return 0;
 }
