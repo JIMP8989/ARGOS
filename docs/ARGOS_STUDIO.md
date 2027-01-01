@@ -57,3 +57,20 @@ Every stream event should carry `schema_version`, `event_id`, `observed_at`, `se
 3. Flow/event schemas are generated or contract-tested against the native ABI and Rust parser outputs.
 4. Live UI replaces mock providers only after the API is available; demo mode remains a deliberate offline option.
 5. Table virtualization, server-side cursor pagination and load tests are completed before 10k-flow support is claimed.
+
+## UI implementation increment — main
+
+The following interaction-layer work is implemented in the Studio source:
+
+- Command palette uses `cmdk`, with page navigation and CSV/API actions; Ctrl/Cmd+K opens it and Escape closes it.
+- Grouped navigation shortcuts: `G` then `D` (overview), `G` then `F` (flows), `G` then `H` (HTTP), `G` then `T` (TLS), `G` then `N` (DNS), and `G` then `S` (settings). `/` opens the command palette.
+- Flow rows use TanStack Virtual with a fixed estimated row height and overscan. This virtualizes the currently supplied dataset; it is not a benchmark or proof of 100k-row performance. Server cursor pagination and load testing remain required.
+- Flow list hover/focus toggles a paused UI state. Since the present source is demo data and there is no WebSocket source, this is not a live-stream pause/resume implementation.
+- Inspector entry/exit uses Framer Motion spring transitions.
+- Sonner is mounted globally; API connection checks provide success/error feedback and a skeleton loading indicator.
+- Added a subtle 32px grid background, JetBrains Mono for numeric/technical data, semantic motion primitives and reduced-motion handling.
+- Dark mode remains the fixed native theme in this increment. A light theme and user theme switching are not implemented; chart CSS tokens are defined for future theme adaptation.
+
+### Status boundary
+
+These UI changes do not implement the .NET REST host, WebSocket stream, capture lifecycle, Prometheus exporter, live protocol data, or production authentication. The existing demo data remains explicitly labelled. No claim of 100k-row, 1 Gbps, p99 latency, or memory performance is made without a reproducible benchmark.
