@@ -41,6 +41,18 @@ extern "C" {
 #define ARGOS_TRANSPORT_UDP 17u
 
 typedef struct argos_engine argos_engine;
+typedef struct argos_capture argos_capture;
+typedef void (ARGOS_CALL *argos_packet_callback)(
+    const uint8_t* packet, uint32_t captured_length, uint32_t wire_length,
+    uint64_t timestamp_ns, void* user_data);
+
+typedef struct argos_capture_config {
+  uint32_t struct_size;
+  uint32_t block_size;
+  uint32_t block_count;
+  uint32_t frame_size;
+  uint32_t retire_timeout_ms;
+} argos_capture_config;
 
 typedef struct argos_engine_config {
   uint32_t struct_size;
@@ -79,7 +91,12 @@ ARGOS_API uint32_t ARGOS_CALL argos_abi_version(void);
 ARGOS_API int32_t ARGOS_CALL argos_engine_create(const argos_engine_config* config, argos_engine** out_engine);
 ARGOS_API void ARGOS_CALL argos_engine_destroy(argos_engine* engine);
 ARGOS_API int32_t ARGOS_CALL argos_engine_get_info(argos_engine* engine, argos_engine_info* out_info);
+/* Linux uses AF_PACKET/TPACKET_V3. Other platforms return UNSUPPORTED until their adapter is implemented. */
 ARGOS_API int32_t ARGOS_CALL argos_capture_open(const char* interface_name);
+ARGOS_API int32_t ARGOS_CALL argos_capture_start(
+    const char* interface_name, const argos_capture_config* config,
+    argos_packet_callback callback, void* user_data, argos_capture** out_capture);
+ARGOS_API void ARGOS_CALL argos_capture_stop(argos_capture* capture);
 ARGOS_API int32_t ARGOS_CALL argos_engine_process_packet(
     argos_engine* engine,
     const uint8_t* packet,
