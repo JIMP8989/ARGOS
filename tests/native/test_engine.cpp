@@ -51,6 +51,39 @@ bool test_ipv6_udp(argos_engine* engine) {
   return true;
 }
 
+
+bool test_non_initial_fragment_protocol(argos_engine* engine) {
+  // IPv4: a non-initial fragment still carries the original IP protocol number.
+  std::array<uint8_t, 42> ipv4{};
+  ipv4[12] = 0x08; ipv4[13] = 0x00;
+  ipv4[14] = 0x45;
+  ipv4[16] = 0x00; ipv4[17] = 0x1C; // IPv4 total length: 28 bytes
+  ipv4[20] = 0x00; ipv4[21] = 0x01; // Fragment offset: one 8-byte unit
+  ipv4[22] = 64; ipv4[23] = ARGOS_TRANSPORT_TCP;
+  argos_packet_info ipv4_info{}; ipv4_info.struct_size = sizeof(ipv4_info);
+  CHECK(argos_engine_process_packet(engine, ipv4.data(), ipv4.size(),
+                                    static_cast<uint32_t>(ipv4.size()), &ipv4_info) == ARGOS_STATUS_OK);
+  CHECK(ipv4_info.ip_version == 4);
+  CHECK(ipv4_info.transport_protocol == ARGOS_TRANSPORT_TCP);
+  CHECK((ipv4_info.flags & ARGOS_PACKET_FLAG_FRAGMENTED) != 0);
+
+  // IPv6: the Fragment extension's Next Header identifies the original protocol.
+  std::array<uint8_t, 70> ipv6{};
+  ipv6[12] = 0x86; ipv6[13] = 0xDD;
+  ipv6[14] = 0x60;
+  ipv6[18] = 0x00; ipv6[19] = 0x10; // IPv6 payload: Fragment header + 8 bytes
+  ipv6[20] = 44; ipv6[21] = 64; // Next Header: Fragment
+  ipv6[54] = ARGOS_TRANSPORT_TCP; // Fragment header's Next Header
+  ipv6[56] = 0x00; ipv6[57] = 0x08; // Non-zero fragment offset
+  argos_packet_info ipv6_info{}; ipv6_info.struct_size = sizeof(ipv6_info);
+  CHECK(argos_engine_process_packet(engine, ipv6.data(), ipv6.size(),
+                                    static_cast<uint32_t>(ipv6.size()), &ipv6_info) == ARGOS_STATUS_OK);
+  CHECK(ipv6_info.ip_version == 6);
+  CHECK(ipv6_info.transport_protocol == ARGOS_TRANSPORT_TCP);
+  CHECK((ipv6_info.flags & ARGOS_PACKET_FLAG_FRAGMENTED) != 0);
+  return true;
+}
+
 bool test_vlan_and_truncation(argos_engine* engine) {
   std::array<uint8_t, 18> vlan{};
   vlan[12] = 0x81; vlan[13] = 0x00;
@@ -165,6 +198,7 @@ int main() {
 
   CHECK(test_ipv4_tcp(engine));
   CHECK(test_ipv6_udp(engine));
+  CHECK(test_non_initial_fragment_protocol(engine));
   CHECK(test_vlan_and_truncation(engine));
   CHECK(test_rejects_malformed_and_bad_abi_sizes(engine));
   CHECK(test_rust_http_integration(engine));
@@ -173,7 +207,7 @@ int main() {
 
   argos_engine_stats stats{}; stats.struct_size = sizeof(stats);
   CHECK(argos_engine_get_stats(engine, &stats) == ARGOS_STATUS_OK);
-  CHECK(stats.packets_processed == 8 && stats.packets_parsed == 5);
+  CHECK(stats.packets_processed == 10 && stats.packets_parsed == 7);
   CHECK(stats.malformed_packets == 1 && stats.truncated_packets == 2);
   CHECK(stats.tcp_packets == 3 && stats.udp_packets == 2);
   CHECK(stats.http1_requests == 1 && stats.dns_questions == 1);
