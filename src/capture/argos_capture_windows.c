@@ -9,6 +9,7 @@
 
 #include <Common.h>
 #include "argos/argos_abi.h"
+#include "argos_engine_internal.h"
 
 /* Import only the SDK's documented C exports; do not depend on its C++ class ABI. */
 HANDLE __stdcall OpenFilterDriver(const TCHAR* driver_name);
@@ -30,6 +31,7 @@ struct argos_capture {
   volatile LONG64 packets_delivered;
   volatile LONG64 bytes_delivered;
   argos_engine* engine;
+  BOOL engine_reference_held;
   argos_packet_callback callback;
   void* user_data;
   PETH_M_REQUEST request;
@@ -101,6 +103,10 @@ static void release_capture(struct argos_capture* capture, BOOL join_worker) {
   if (capture->driver != NULL) CloseFilterDriver(capture->driver);
   free(capture->request);
   free(capture->buffers);
+  if (capture->engine_reference_held) {
+    (void)argos_engine_capture_release_internal(capture->engine);
+    capture->engine_reference_held = FALSE;
+  }
   free(capture);
 }
 
@@ -163,6 +169,14 @@ static int32_t start_capture(
   if (open_status != ARGOS_STATUS_OK) {
     free(capture);
     return open_status;
+  }
+  if (engine != NULL) {
+    const int32_t lifetime_status = argos_engine_capture_acquire_internal(engine);
+    if (lifetime_status != ARGOS_STATUS_OK) {
+      release_capture(capture, FALSE);
+      return lifetime_status;
+    }
+    capture->engine_reference_held = TRUE;
   }
 
   capture->event_handle = CreateEventW(NULL, FALSE, FALSE, NULL);
