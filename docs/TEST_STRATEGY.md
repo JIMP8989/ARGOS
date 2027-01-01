@@ -45,7 +45,7 @@ ASan+UBSan y TSan se ejecutan en configuraciones separadas. No afirmar TSan disp
 
 ## Estado de ejecución al corte
 
-Runs #199–#218 terminan FAILURE en los ocho jobs consultados. En los runs #206–#218 los jobs reportan cero steps, runner_id 0 y runner_name vacío; los labels son runners estándar. La API de logs devolvió HTTP 404 BlobNotFound en los runs inspeccionados. Billing, permisos, Settings y la UI autenticada no están disponibles desde esta conexión; la causa raíz de CI es NO IDENTIFICABLE, no un defecto del código ni un bloqueo externo confirmado.
+Runs #199–#223 terminan FAILURE en los ocho jobs consultados. En los runs #206–#223 los jobs reportan cero steps, runner_id 0 y runner_name vacío; los labels son runners estándar. La API de logs devolvió HTTP 404 BlobNotFound en los runs inspeccionados. Billing, permisos, Settings y la UI autenticada no están disponibles desde esta conexión; la causa raíz de CI es NO IDENTIFICABLE, no un defecto del código ni un bloqueo externo confirmado.
 
 El propietario fusionó PR #2–#6. Esas fusiones integran cambios, pero no transforman pruebas NOT RUN en PASS. Los scripts locales se añadieron en PR #7; ejecución en HP OMEN NOT RUN. PR #11 añade protección engine/capture y test sintético; CMake/CTest NOT RUN.
 
@@ -69,7 +69,7 @@ La salida de un script no es evidencia hasta que se adjunten el log completo, SH
 
 - Main actual: 7338d7e50ddf418d8d3267e7dbfcc827c393d2f1.
 - PR #2 (ARG-009), #3 (ARG-016), #4 (ARG-012), #5 (ARG-002) y #6 (ARG-013): MERGED por el propietario.
-- No existe evidencia de tests PASS para esos merges; los runs de main #214–#218 siguen con ocho jobs FAILURE y cero steps.
+- No existe evidencia de tests PASS para esos merges; los runs de main #214–#219 siguen con ocho jobs FAILURE y cero steps.
 - PR #7: scripts locales; ejecución host NOT RUN.
 - PR #8 y #9: documentos de diseño; sin implementación.
 - PR #11: ARG-010 code + regression test; NOT RUN.
