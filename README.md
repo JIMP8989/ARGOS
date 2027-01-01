@@ -104,3 +104,12 @@ Open the Vite URL printed by the dev server (normally `http://localhost:5173`). 
 Studio currently runs in explicitly labelled **demo/simulation mode**. The .NET control plane is still a CLI and does not expose REST, WebSocket or Prometheus endpoints. No packets are captured by this UI and no live engine telemetry is displayed. The Settings page documents a proposed API contract; those endpoints are not implemented.
 
 The current visual shell includes an operational overview, traffic charts, protocol distribution, flow filtering and inspection, HTTP/TLS/DNS landing pages, responsive navigation, command search and connection settings. The sample flow table is not virtualized; server-side cursor pagination and virtualization are required before claiming support for 10k live flows.
+
+
+## Canonical repository workflow
+
+- **`main` is the only canonical development and integration branch.**
+- All implementation, fixes, documentation, and CI changes must be committed directly to `main`.
+- Do not create feature branches or pull requests for routine repository work.
+- Historical branches are not sources of truth. Before importing anything from one, compare it against `main` and preserve only demonstrably unique content.
+- Current consolidation audit: `docs/MAIN_CONSOLIDATION.md`.
