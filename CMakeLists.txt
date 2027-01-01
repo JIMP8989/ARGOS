@@ -2,6 +2,10 @@ cmake_minimum_required(VERSION 3.21)
 project(ARGOS VERSION 2.0.0 LANGUAGES C CXX)
 
 option(ARGOS_BUILD_TESTS "Build native tests" ON)
+option(ARGOS_WITH_NDISAPI "Enable the optional Windows NDISAPI/WinpkFilter capture adapter" OFF)
+set(ARGOS_NDISAPI_INCLUDE_DIR "" CACHE PATH "Directory containing the NDISAPI Common.h header")
+set(ARGOS_NDISAPI_LIBRARY "" CACHE FILEPATH "Path to the NDISAPI import/static library")
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
@@ -12,8 +16,16 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set(ARGOS_CAPTURE_SOURCE src/capture/argos_capture_linux.c)
   find_package(Threads REQUIRED)
+elseif(WIN32 AND ARGOS_WITH_NDISAPI)
+  if(NOT ARGOS_NDISAPI_INCLUDE_DIR OR NOT EXISTS "${ARGOS_NDISAPI_INCLUDE_DIR}/Common.h")
+    message(FATAL_ERROR "ARGOS_WITH_NDISAPI requires ARGOS_NDISAPI_INCLUDE_DIR containing Common.h")
+  endif()
+  if(NOT ARGOS_NDISAPI_LIBRARY OR NOT EXISTS "${ARGOS_NDISAPI_LIBRARY}")
+    message(FATAL_ERROR "ARGOS_WITH_NDISAPI requires ARGOS_NDISAPI_LIBRARY (NDISAPI import library)")
+  endif()
+  set(ARGOS_CAPTURE_SOURCE src/capture/argos_capture_windows.c)
 else()
-  # Windows NDISAPI and macOS capture backends are explicit unsupported stubs for now.
+  # Windows without the optional SDK and macOS currently use an explicit unsupported stub.
   set(ARGOS_CAPTURE_SOURCE src/core/argos_capture_stub.c)
 endif()
 
@@ -33,6 +45,9 @@ set_target_properties(argos_engine PROPERTIES
 )
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_link_libraries(argos_engine PRIVATE Threads::Threads)
+elseif(WIN32 AND ARGOS_WITH_NDISAPI)
+  target_include_directories(argos_engine PRIVATE "${ARGOS_NDISAPI_INCLUDE_DIR}")
+  target_link_libraries(argos_engine PRIVATE "${ARGOS_NDISAPI_LIBRARY}")
 endif()
 
 if(MSVC)
