@@ -7,4 +7,5 @@ license = "MIT"
 description = "Bounded, dependency-free protocol parsing primitives for ARGOS"
 [lib]
 path = "src/lib.rs"
+crate-type = ["rlib", "staticlib"]
 [dependencies]
