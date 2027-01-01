@@ -1,18 +1,81 @@
 #include "argos/argos_abi.h"
+
+#include <array>
 #include <cassert>
 #include <cstring>
+
+namespace {
+void test_ipv4_tcp(argos_engine* engine) {
+  std::array<uint8_t, 58> frame{};
+  frame[12] = 0x08; frame[13] = 0x00; // Ethernet IPv4
+  frame[14] = 0x45; frame[16] = 0x00; frame[17] = 0x2C; // IPv4, 44 bytes
+  frame[22] = 64; frame[23] = ARGOS_TRANSPORT_TCP;
+  frame[26] = 192; frame[27] = 0; frame[28] = 2; frame[29] = 1;
+  frame[30] = 198; frame[31] = 51; frame[32] = 100; frame[33] = 2;
+  frame[34] = 0xC3; frame[35] = 0x50; // 50000
+  frame[36] = 0x00; frame[37] = 0x50; // 80
+  frame[46] = 0x50; // TCP header length 20
+  frame[54] = 't'; frame[55] = 'e'; frame[56] = 's'; frame[57] = 't';
+
+  argos_packet_info info{}; info.struct_size = sizeof(info);
+  assert(argos_engine_process_packet(engine, frame.data(), frame.size(), frame.size(), &info) == ARGOS_STATUS_OK);
+  assert(info.ip_version == 4 && info.transport_protocol == ARGOS_TRANSPORT_TCP);
+  assert(info.source_port == 50000 && info.destination_port == 80);
+  assert(info.payload_offset == 54 && info.payload_length == 4);
+  assert((info.flags & ARGOS_PACKET_FLAG_TCP) != 0);
+  assert(info.source_address[12] == 192 && info.source_address[15] == 1);
+}
+
+void test_ipv6_udp(argos_engine* engine) {
+  std::array<uint8_t, 65> frame{};
+  frame[12] = 0x86; frame[13] = 0xDD;
+  frame[14] = 0x60; frame[18] = 0; frame[19] = 11; // IPv6 payload length
+  frame[20] = ARGOS_TRANSPORT_UDP; frame[21] = 64;
+  frame[22] = 0x20; frame[23] = 0x01; frame[37] = 1;
+  frame[38] = 0x20; frame[39] = 0x01; frame[53] = 2;
+  frame[54] = 0x14; frame[55] = 0xE9; // 5353
+  frame[56] = 0x00; frame[57] = 0x35; // 53
+  frame[58] = 0; frame[59] = 11;
+  frame[62] = 'd'; frame[63] = 'n'; frame[64] = 's';
+
+  argos_packet_info info{}; info.struct_size = sizeof(info);
+  assert(argos_engine_process_packet(engine, frame.data(), frame.size(), 0, &info) == ARGOS_STATUS_OK);
+  assert(info.ip_version == 6 && info.transport_protocol == ARGOS_TRANSPORT_UDP);
+  assert(info.source_port == 5353 && info.destination_port == 53);
+  assert(info.payload_offset == 62 && info.payload_length == 3);
+}
+
+void test_vlan_and_truncation(argos_engine* engine) {
+  std::array<uint8_t, 18> vlan{};
+  vlan[12] = 0x81; vlan[13] = 0x00;
+  vlan[16] = 0x08; vlan[17] = 0x00;
+  argos_packet_info info{}; info.struct_size = sizeof(info);
+  assert(argos_engine_process_packet(engine, vlan.data(), vlan.size(), 0, &info) == ARGOS_STATUS_TRUNCATED);
+  assert(info.vlan_count == 1);
+  assert(argos_engine_process_packet(engine, vlan.data(), 10, 0, &info) == ARGOS_STATUS_TRUNCATED);
+}
+} // namespace
+
 int main() {
   assert(argos_abi_version() == ARGOS_ABI_VERSION);
   argos_engine_config config{sizeof(argos_engine_config), ARGOS_ABI_VERSION, 4096, 0};
   argos_engine* engine = nullptr;
   assert(argos_engine_create(&config, &engine) == ARGOS_STATUS_OK && engine != nullptr);
-  argos_engine_info info{}; info.struct_size = sizeof(info);
-  assert(argos_engine_get_info(engine, &info) == ARGOS_STATUS_OK);
-  assert(info.abi_version == ARGOS_ABI_VERSION && std::strcmp(info.version, "2.0.0") == 0);
-  argos_engine_destroy(engine);
+
+  argos_engine_info engine_info{}; engine_info.struct_size = sizeof(engine_info);
+  assert(argos_engine_get_info(engine, &engine_info) == ARGOS_STATUS_OK);
+  assert(engine_info.abi_version == ARGOS_ABI_VERSION &&
+         std::strcmp(engine_info.version, "2.0.0") == 0);
+
+  test_ipv4_tcp(engine);
+  test_ipv6_udp(engine);
+  test_vlan_and_truncation(engine);
+
   config.abi_version = 0;
-  assert(argos_engine_create(&config, &engine) == ARGOS_STATUS_UNSUPPORTED && engine == nullptr);
+  argos_engine* rejected = nullptr;
+  assert(argos_engine_create(&config, &rejected) == ARGOS_STATUS_UNSUPPORTED && rejected == nullptr);
   assert(argos_capture_open("test0") == ARGOS_STATUS_UNSUPPORTED);
   assert(argos_capture_open(nullptr) == ARGOS_STATUS_INVALID_ARGUMENT);
+  argos_engine_destroy(engine);
   return 0;
 }
