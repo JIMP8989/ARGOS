@@ -46,7 +46,7 @@ Convenience orchestrators:
 - Windows: pwsh ./argos.ps1 <command> (PowerShell 7+).
 - Linux/macOS: ./argos.sh <command> (Bash).
 
-Supported orchestrator commands: setup, doctor, build, test, run self-test, dev, release, clean, and help.
+Supported orchestrator commands: setup, doctor, build, test, run self-test/doctor/interfaces/capture, dev, release, clean, and help.
 
 ## Linux capture permissions
 
