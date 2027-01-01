@@ -132,7 +132,8 @@ int32_t ARGOS_CALL argos_capture_start(
 
   capture->socket_fd = socket(AF_PACKET, SOCK_RAW, htons(ETH_P_ALL));
   if (capture->socket_fd < 0) {
-    const int status = (errno == EPERM || errno == EACCES) ? ARGOS_STATUS_UNSUPPORTED : ARGOS_STATUS_INTERNAL_ERROR;
+    const int status = (errno == EPERM || errno == EACCES)
+        ? ARGOS_STATUS_PERMISSION_DENIED : ARGOS_STATUS_INTERNAL_ERROR;
     release_capture(capture);
     return status;
   }
