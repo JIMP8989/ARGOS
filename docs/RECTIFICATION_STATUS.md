@@ -40,7 +40,7 @@ No se ejecutó compilación local integral: este entorno no dispone de .NET SDK 
 - [#3 — ARG-016: ignorar dist raíz](https://github.com/JIMP8989/ARGOS/pull/3)
 - [#4 — ARG-012: stdout JSON y reloj monotónico](https://github.com/JIMP8989/ARGOS/pull/4)
 - [#5 — ARG-002: Windows NDISAPI no verificado](https://github.com/JIMP8989/ARGOS/pull/5)
-- PR documental ARG-013: pendiente de creación.
+- [#6 — ARG-013: documentación y estado de rectificación](https://github.com/JIMP8989/ARGOS/pull/6)
 
 ## Evidencia CI consultada
 
