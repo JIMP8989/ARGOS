@@ -273,7 +273,7 @@ internal static class Program
             if (startStatus != 0 || capture == IntPtr.Zero)
             {
                 Console.Error.WriteLine($"Capture start failed: {StatusText(startStatus)} ({startStatus})");
-                return startStatus == 2 ? 10 : 1;
+                return startStatus is 2 or 7 ? 10 : 1;
             }
 
             Console.WriteLine($"Capturing on {interfaceName}. Press Ctrl+C to stop.");
