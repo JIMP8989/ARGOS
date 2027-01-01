@@ -47,6 +47,16 @@ La referencia remota `work/argos-v2-foundation` todavía existe. El conector Git
 
 Toda nueva modificación debe apuntar explícitamente a `main`. No crear ramas paralelas ni PRs de trabajo. Antes de incorporar una referencia histórica, comparar su contenido y conservar solo información nueva que no exista en `main`.
 
-## Limpieza de ramas
+## Limpieza de ramas — AUDITADA, LISTA PARA ELIMINAR
 
-Las PRs #2–#9, #11 y #12 están MERGED, pero algunas refs de origen siguen existiendo. No borrar refs divergentes hasta comprobar que sus cambios exclusivos ya están representados en main. El conector de esta sesión no expone una operación de borrado de ramas.
+Las PRs #2–#9, #11 y #12 están MERGED; PR #10 está cerrada como supersedida. No hay PRs abiertas. Se inspeccionaron las siete refs remotas restantes frente a `main`:
+
+- `fix/ARG-002-mark-windows-capture-unverified`: todos sus commits están contenidos en main.
+- `fix/ARG-009-fragment-protocol-metadata`: todos sus commits están contenidos en main.
+- `fix/ARG-012-json-capture-output`: todos sus commits están contenidos en main.
+- `fix/ARG-016-ignore-root-dist`: todos sus commits están contenidos en main.
+- `docs/ARG-013-align-capability-documentation`: sus dos commits exclusivos son documentación antigua; los documentos actuales de main los sustituyen.
+- `fix/ARG-010-engine-capture-lifetime`: sus 13 commits exclusivos corresponden a una versión anterior de ARG-010; el guard y test actuales de PR #11 están en main. La rama conserva una versión antigua de `argos_engine_destroy` y una aserción de contadores obsoleta.
+- `work/argos-v2-foundation`: sus 22 rutas existen en main; el contenido de la rama es una versión anterior, con documentación y aserciones reemplazadas por el estado actual. No se encontró archivo exclusivo de esa rama.
+
+**Resultado:** las siete ramas restantes están listas para eliminarse sin perder contenido vigente del árbol de trabajo. La eliminación de refs NO está ejecutada: las herramientas GitHub disponibles en esta sesión no exponen borrar ramas. Las ramas de PR #7–#9, #11 y #12 ya no aparecen en el listado remoto.
