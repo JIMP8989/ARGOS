@@ -105,7 +105,11 @@ static int32_t open_matching_adapter(const char* interface_name, HANDLE* out_dri
   }
   for (DWORD i = 0; i < adapters.m_nAdapterCount; ++i) {
     adapters.m_szAdapterNameList[i][ADAPTER_NAME_SIZE - 1] = '\0';
-    if (_stricmp((const char*)adapters.m_szAdapterNameList[i], interface_name) == 0) {
+    const char* native_name = (const char*)adapters.m_szAdapterNameList[i];
+    const char* guid_name = strrchr(native_name, '\\');
+    if (guid_name != NULL) ++guid_name; else guid_name = native_name;
+    if (_stricmp(native_name, interface_name) == 0 ||
+        _stricmp(guid_name, interface_name) == 0) {
       *out_driver = driver;
       *out_adapter = adapters.m_nAdapterHandle[i];
       return ARGOS_STATUS_OK;
