@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "argos/argos_abi.h"
+#include "argos_engine_internal.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
@@ -32,6 +33,7 @@ struct argos_capture {
   uint64_t kernel_drops;
   uint64_t queue_freezes;
   argos_engine* engine;
+  int engine_reference_held;
   argos_packet_callback callback;
   void* user_data;
 };
@@ -100,6 +102,10 @@ static void release_capture(struct argos_capture* capture) {
     munmap(capture->ring, capture->ring_length);
   if (capture->socket_fd >= 0) close(capture->socket_fd);
   if (capture->stats_lock_initialized) pthread_mutex_destroy(&capture->stats_lock);
+  if (capture->engine_reference_held) {
+    (void)argos_engine_capture_release_internal(capture->engine);
+    capture->engine_reference_held = 0;
+  }
   free(capture);
 }
 
@@ -143,6 +149,14 @@ static int32_t start_capture(const char* interface_name, const argos_capture_con
   capture->block_size = block_size;
   capture->block_count = block_count;
   capture->engine = engine;
+  if (engine != NULL) {
+    const int32_t lifetime_status = argos_engine_capture_acquire_internal(engine);
+    if (lifetime_status != ARGOS_STATUS_OK) {
+      free(capture);
+      return lifetime_status;
+    }
+    capture->engine_reference_held = 1;
+  }
   capture->callback = callback;
   capture->user_data = user_data;
   atomic_init(&capture->stop_requested, 0);

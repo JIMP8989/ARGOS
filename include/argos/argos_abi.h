@@ -30,6 +30,7 @@ extern "C" {
 #define ARGOS_STATUS_TRUNCATED 5
 #define ARGOS_STATUS_LIMIT_EXCEEDED 6
 #define ARGOS_STATUS_PERMISSION_DENIED 7
+#define ARGOS_STATUS_BUSY 8
 
 #define ARGOS_PACKET_FLAG_FRAGMENTED       0x00000001u
 #define ARGOS_PACKET_FLAG_MORE_FRAGMENTS   0x00000002u
@@ -119,6 +120,15 @@ typedef struct argos_packet_info {
 
 ARGOS_API uint32_t ARGOS_CALL argos_abi_version(void);
 ARGOS_API int32_t ARGOS_CALL argos_engine_create(const argos_engine_config* config, argos_engine** out_engine);
+/*
+ * Capture lifetime contract: every argos_capture_start_engine() must be paired
+ * with argos_capture_stop() before the engine is destroyed. Do not race engine
+ * destruction with capture start or other engine API calls.
+ * argos_engine_try_destroy() returns BUSY while an engine-backed capture lives.
+ * The legacy void destroy function is a safe no-op while captures are active;
+ * call it again after stopping them, or prefer try_destroy for observable status.
+ */
+ARGOS_API int32_t ARGOS_CALL argos_engine_try_destroy(argos_engine* engine);
 ARGOS_API void ARGOS_CALL argos_engine_destroy(argos_engine* engine);
 ARGOS_API int32_t ARGOS_CALL argos_engine_get_info(argos_engine* engine, argos_engine_info* out_info);
 ARGOS_API int32_t ARGOS_CALL argos_engine_get_stats(argos_engine* engine, argos_engine_stats* out_stats);
