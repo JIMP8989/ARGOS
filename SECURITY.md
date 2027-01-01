@@ -17,7 +17,7 @@ Report vulnerabilities privately through GitHub Security Advisories; do not publ
 ## Current limitations
 
 - Linux AF_PACKET/TPACKET_V3 capture is implemented, but kernel drop telemetry, ring-overflow reporting, promiscuous-mode control and performance acceptance are pending.
-- Windows NDISAPI/WinpkFilter and macOS capture adapters are not implemented.
+- Windows has an opt-in NDISAPI adapter source, but it has not yet been compiled or validated against a specific SDK/driver/Windows 11 build. The WinpkFilter driver is a separately installed component and must not be silently installed or redistributed without license review. macOS capture remains unsupported.
 - C++ parses bounded L2-L4 metadata but does not yet reassemble IP fragments or TCP streams.
 - Rust parses bounded HTTP/1 request headers, a DNS first question and SNI from a complete single-record TLS ClientHello. It does not reassemble TCP/TLS streams, parse full HTTP bodies or decrypt TLS.
 - Rust parsing is not yet wired into the C++ packet engine through FFI.
