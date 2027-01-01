@@ -284,6 +284,13 @@ mod tests {
         assert_eq!(parse_dns_question(&packet), Err(ParseError::InvalidDnsName));
     }
 
+
+    #[test]
+    fn rejects_forward_dns_compression_pointer() {
+        let packet = [0,1,1,0,0,1,0,0,0,0,0,0,0xC0,0x12,0,1,0,1,1,b'a',0];
+        assert_eq!(parse_dns_question(&packet), Err(ParseError::InvalidDnsName));
+    }
+
     #[test]
     fn rejects_dns_truncation() {
         assert_eq!(parse_dns_question(&[0; 8]), Err(ParseError::Incomplete));
