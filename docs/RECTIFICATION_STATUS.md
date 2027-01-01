@@ -8,7 +8,7 @@
 
 ## Resumen ejecutivo
 
-La CI continúa **NO IDENTIFICABLE CON EVIDENCIA DISPONIBLE**. Los runs #199–#218 consultados terminan FAILURE en los ocho jobs. En #206–#218 los jobs reportan cero steps, runner_id 0 y runner_name vacío, usando labels estándar ubuntu-latest/windows-latest/macos-latest. La descarga de logs observada en runs previos devuelve HTTP 404 BlobNotFound. No hay evidencia para atribuir la causa a código, billing, permisos o configuración organizacional. La UI autenticada y Billing/Settings no están disponibles en esta conexión.
+La CI continúa **NO IDENTIFICABLE CON EVIDENCIA DISPONIBLE**. Los runs #199–#223 consultados terminan FAILURE en los ocho jobs. En #206–#223 los jobs reportan cero steps, runner_id 0 y runner_name vacío, usando labels estándar ubuntu-latest/windows-latest/macos-latest. La descarga de logs observada en runs previos devuelve HTTP 404 BlobNotFound. No hay evidencia para atribuir la causa a código, billing, permisos o configuración organizacional. La UI autenticada y Billing/Settings no están disponibles en esta conexión.
 
 El propietario fusionó PR #2–#6 mientras los checks seguían sin ejecución observable. Esas fusiones integran cambios en main, pero **no convierten pruebas NOT RUN en PASS**. No se ha ejecutado CMake/CTest, Cargo, .NET, Studio build ni captura física en el HP OMEN desde esta sesión.
 
@@ -16,7 +16,7 @@ El propietario fusionó PR #2–#6 mientras los checks seguían sin ejecución o
 
 | ID | Estado al corte | Evidencia y límite |
 |---|---|---|
-| ARG-001 | NO IDENTIFICABLE | CI #199–#221: 8 jobs FAILURE; cero steps en jobs recientes; runner_id 0; logs 404 en runs inspeccionados. PR #7 añade verificadores locales, pero ejecución en HP OMEN NOT RUN. |
+| ARG-001 | NO IDENTIFICABLE | CI #199–#223: 8 jobs FAILURE; cero steps en jobs recientes; runner_id 0; logs 404 en runs inspeccionados. PR #7 añade verificadores locales, pero ejecución en HP OMEN NOT RUN. |
 | ARG-002 | MITIGADO — PR #5 MERGED | Job summary declara NDISAPI NOT VERIFIED y default stub. Captura Windows real, SDK/driver y UI summary: NOT VERIFIED. |
 | ARG-003 | DISEÑO DOCUMENTADO — PR #8 OPEN | docs/TCP_REASSEMBLY_DESIGN.md especifica arquitectura. TCP reassembly y tests siguen PLANNED / NOT IMPLEMENTED. |
 | ARG-004 | NO ABORDADO | Flow Manager sigue PLANNED. |
