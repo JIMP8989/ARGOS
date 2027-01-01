@@ -210,6 +210,7 @@ pub fn parse_tls_client_hello_sni(record: &[u8]) -> Result<Option<String>, Parse
     if p == end { return Ok(None); }
     let extensions_len = be16(record, p)? as usize; p += 2;
     let extensions_end = p.checked_add(extensions_len).filter(|v| *v <= end).ok_or(ParseError::InvalidExtension)?;
+    if extensions_end != end { return Err(ParseError::InvalidExtension); }
     while p < extensions_end {
         let ext_type = be16(record, p)?; let ext_len = be16(record, p + 2)? as usize; p += 4;
         let ext_end = p.checked_add(ext_len).filter(|v| *v <= extensions_end).ok_or(ParseError::InvalidExtension)?;
