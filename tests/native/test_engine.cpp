@@ -91,6 +91,12 @@ int main() {
   CHECK(test_vlan_and_truncation(engine));
   CHECK(test_rejects_malformed_and_bad_abi_sizes(engine));
 
+  argos_engine_stats stats{}; stats.struct_size = sizeof(stats);
+  CHECK(argos_engine_get_stats(engine, &stats) == ARGOS_STATUS_OK);
+  CHECK(stats.packets_processed == 5 && stats.packets_parsed == 2);
+  CHECK(stats.malformed_packets == 1 && stats.truncated_packets == 2);
+  CHECK(stats.tcp_packets == 1 && stats.udp_packets == 1);
+
   config.abi_version = 0;
   argos_engine* rejected = nullptr;
   CHECK(argos_engine_create(&config, &rejected) == ARGOS_STATUS_UNSUPPORTED && rejected == nullptr);
