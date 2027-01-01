@@ -28,3 +28,14 @@ For the .NET native smoke test, put `argos_engine.dll`, `libargos_engine.so`, or
 Public contract: `include/argos/argos_abi.h`. ABI version: `0x00020000`. Public structs begin with `struct_size`; ABI mismatches fail closed. Opaque handles are allocated and released by the native library.
 
 See [architecture](docs/ARCHITECTURE.md) and [security policy](SECURITY.md).
+
+## Cross-platform orchestrators
+
+The repository includes two convenience orchestrators aligned to the current source tree:
+
+- Windows: `pwsh ./argos.ps1 <command>` (PowerShell 7+).
+- Linux/macOS: `./argos.sh <command>` (Bash).
+
+Supported commands: `setup`, `doctor`, `build`, `test`, `run self-test`, `dev`, `release`, `clean`, and `help`. The test command builds and runs CTest, Rust unit tests, and the .NET-to-native ABI smoke test. Release stages an unsigned candidate containing the .NET single-file app and native shared library.
+
+These scripts do not install operating-system packages or drivers. Live capture, a general capture CLI, and benchmarks are not implemented; the scripts intentionally reject or omit those operations rather than report simulated success.
