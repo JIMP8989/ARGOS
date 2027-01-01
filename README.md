@@ -23,7 +23,7 @@
 - C++ parses Ethernet II, up to two 802.1Q/802.1ad VLAN tags, IPv4, IPv6 and a bounded set of IPv6 extension headers, then extracts TCP/UDP ports and payload offsets.
 - Rust parsers borrow HTTP header fields from the input buffer, enforce header byte/count limits, reject obsolete folding and conflicting Content-Length/Transfer-Encoding framing, decode a bounded DNS question and extract SNI from a complete TLS ClientHello record.
 - Native tests construct synthetic IPv4/TCP, IPv6/UDP, VLAN and truncation frames. Rust tests cover valid and adversarial parser inputs.
-- The capture callback receives borrowed packet memory valid only during the callback invocation. The .NET CLI calls the C++ decoder synchronously inside that callback and does not retain the pointer.
+- The native capture worker can feed packet bytes directly into the C++ decoder without a per-packet managed transition. The .NET CLI polls native atomic counters once per second. The optional external callback receives borrowed packet memory valid only during its callback invocation.
 
 ## Build
 
@@ -40,7 +40,7 @@ Control-plane commands:
     dotnet run --project dotnet/Argos.Control -- capture --interface eth0 --seconds 30
     dotnet run --project dotnet/Argos.Control -- capture --interface eth0 --json
 
-Capture runs until Ctrl+C when --seconds is omitted. The JSON mode emits one counter snapshot per second. The control plane passes packet pointers directly into the native decoder during the callback; it does not store payloads.
+Capture runs until Ctrl+C when --seconds is omitted. JSON mode emits one counter snapshot per second. Packet decoding and counters remain in native code; the control plane polls statistics and does not copy or retain packet payloads.
 
 Convenience orchestrators:
 - Windows: pwsh ./argos.ps1 <command> (PowerShell 7+).
@@ -50,7 +50,7 @@ Supported orchestrator commands: setup, doctor, build, test, run self-test, dev,
 
 ## Linux capture permissions
 
-Live capture requires a Linux kernel with AF_PACKET/TPACKET_V3 support and sufficient privileges (normally root or CAP_NET_RAW). ARGOS does not automatically elevate privileges or install capabilities. Grant only the minimum required permission in a controlled environment. The current implementation captures on a named interface; promiscuous mode, hardware timestamping, fanout/worker scaling, and kernel drop telemetry are not yet exposed.
+Live capture requires a Linux kernel with AF_PACKET/TPACKET_V3 support and sufficient privileges (normally root or CAP_NET_RAW). ARGOS does not automatically elevate privileges or install capabilities. Grant only the minimum required permission in a controlled environment. The current implementation captures on a named interface. Kernel PACKET_STATISTICS counters (packets, drops and queue freezes) are exposed on Linux; promiscuous mode, hardware timestamping, fanout/worker scaling and RSS-aware multi-queue capture are not yet implemented.
 
 ## Important limitations
 
