@@ -1,0 +1,84 @@
+name: CI
+on:
+  push:
+    branches: [main, "work/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    name: Native (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Configure
+        run: cmake -S . -B build -DARGOS_BUILD_TESTS=ON
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+  orchestrator:
+    name: Bash orchestrator (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Validate Bash syntax
+        run: bash -n argos.sh
+      - name: Run complete orchestrator test suite
+        run: ./argos.sh test
+      - name: Verify native ABI command
+        run: ./argos.sh run self-test
+  rust:
+    name: Rust
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --manifest-path rust/Cargo.toml --locked
+  dotnet:
+    name: .NET control plane
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet build dotnet/Argos.Control/Argos.Control.csproj --configuration Release
+
+  powershell-orchestrator:
+    name: PowerShell orchestrator (windows-latest)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Validate PowerShell syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("argos.ps1", [ref]$tokens, [ref]$errors) > $null
+          if ($errors.Count -gt 0) { $errors | Format-List; exit 1 }
+      - name: Run PowerShell orchestrator test suite
+        shell: pwsh
+        run: ./argos.ps1 test
+      - name: Verify control-plane interface command
+        shell: pwsh
+        run: ./argos.ps1 run interfaces

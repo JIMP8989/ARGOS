@@ -1,0 +1,10 @@
+/build/
+/out/
+/cmake-build-*/
+/rust/target/
+**/bin/
+**/obj/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

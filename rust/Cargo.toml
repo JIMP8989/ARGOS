@@ -1,0 +1,11 @@
+[package]
+name = "argos-protocol"
+version = "2.0.0"
+edition = "2021"
+rust-version = "1.75"
+license = "MIT"
+description = "Bounded, dependency-free protocol parsing primitives for ARGOS"
+[lib]
+path = "src/lib.rs"
+crate-type = ["rlib", "staticlib"]
+[dependencies]
