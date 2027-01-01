@@ -1,7 +1,9 @@
 #ifndef ARGOS_ABI_H
 #define ARGOS_ABI_H
+
 #include <stddef.h>
 #include <stdint.h>
+
 #if defined(_WIN32)
   #if defined(ARGOS_ENGINE_BUILD)
     #define ARGOS_API __declspec(dllexport)
@@ -13,33 +15,80 @@
   #define ARGOS_API __attribute__((visibility("default")))
   #define ARGOS_CALL
 #endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
+
 #define ARGOS_ABI_VERSION 0x00020000u
+
 #define ARGOS_STATUS_OK 0
 #define ARGOS_STATUS_INVALID_ARGUMENT 1
 #define ARGOS_STATUS_UNSUPPORTED 2
 #define ARGOS_STATUS_INTERNAL_ERROR 3
+#define ARGOS_STATUS_MALFORMED_PACKET 4
+#define ARGOS_STATUS_TRUNCATED 5
+#define ARGOS_STATUS_LIMIT_EXCEEDED 6
+
+#define ARGOS_PACKET_FLAG_FRAGMENTED       0x00000001u
+#define ARGOS_PACKET_FLAG_MORE_FRAGMENTS   0x00000002u
+#define ARGOS_PACKET_FLAG_TCP              0x00000004u
+#define ARGOS_PACKET_FLAG_UDP              0x00000008u
+#define ARGOS_PACKET_FLAG_IPV6_EXTENSIONS  0x00000010u
+
+#define ARGOS_LINK_ETHERNET 1u
+#define ARGOS_TRANSPORT_TCP 6u
+#define ARGOS_TRANSPORT_UDP 17u
+
 typedef struct argos_engine argos_engine;
+
 typedef struct argos_engine_config {
   uint32_t struct_size;
   uint32_t abi_version;
   uint32_t max_flows;
   uint32_t flags;
 } argos_engine_config;
+
 typedef struct argos_engine_info {
   uint32_t struct_size;
   uint32_t abi_version;
   char version[32];
   char build_id[64];
 } argos_engine_info;
+
+/* All offsets are relative to the beginning of the captured link-layer frame. */
+typedef struct argos_packet_info {
+  uint32_t struct_size;
+  uint32_t flags;
+  uint32_t captured_length;
+  uint32_t wire_length;
+  uint32_t payload_offset;
+  uint32_t payload_length;
+  uint16_t ether_type;
+  uint16_t source_port;
+  uint16_t destination_port;
+  uint8_t ip_version;
+  uint8_t transport_protocol;
+  uint8_t vlan_count;
+  uint8_t reserved;
+  uint8_t source_address[16];
+  uint8_t destination_address[16];
+} argos_packet_info;
+
 ARGOS_API uint32_t ARGOS_CALL argos_abi_version(void);
 ARGOS_API int32_t ARGOS_CALL argos_engine_create(const argos_engine_config* config, argos_engine** out_engine);
 ARGOS_API void ARGOS_CALL argos_engine_destroy(argos_engine* engine);
 ARGOS_API int32_t ARGOS_CALL argos_engine_get_info(argos_engine* engine, argos_engine_info* out_info);
 ARGOS_API int32_t ARGOS_CALL argos_capture_open(const char* interface_name);
+ARGOS_API int32_t ARGOS_CALL argos_engine_process_packet(
+    argos_engine* engine,
+    const uint8_t* packet,
+    uint32_t captured_length,
+    uint32_t wire_length,
+    argos_packet_info* out_info);
+
 #ifdef __cplusplus
 }
 #endif
+
 #endif
