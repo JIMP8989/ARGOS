@@ -79,6 +79,7 @@ add_library(argos_engine SHARED
   src/core/argos_buffer_pool.cpp
   src/core/argos_checksum.cpp
   src/core/argos_icmp.cpp
+  src/core/argos_ip_reassembly.cpp
   ${ARGOS_CAPTURE_SOURCE}
 )
 target_include_directories(argos_engine PUBLIC
@@ -133,6 +134,16 @@ if(ARGOS_BUILD_TESTS)
   target_include_directories(argos_checksum_tests PRIVATE src/core)
   add_test(NAME argos_checksum_tests COMMAND argos_checksum_tests)
   argos_enable_sanitizers(argos_checksum_tests)
+
+  add_executable(argos_ip_reassembly_tests
+    tests/native/test_ip_reassembly.cpp
+    src/core/argos_ip_reassembly.cpp
+    src/core/argos_buffer_pool.cpp
+  )
+  target_include_directories(argos_ip_reassembly_tests PRIVATE src/core)
+  target_link_libraries(argos_ip_reassembly_tests PRIVATE Threads::Threads)
+  add_test(NAME argos_ip_reassembly_tests COMMAND argos_ip_reassembly_tests)
+  argos_enable_sanitizers(argos_ip_reassembly_tests)
 
   add_executable(argos_icmp_tests
     tests/native/test_icmp.cpp
