@@ -62,8 +62,7 @@ pub fn parse_http1_request_bytes(
         return Err(ParseError::HeaderTooLarge);
     }
     let block = &input[..end];
-    let first_end = block.windows(2).position(|w| w == b"\r\n")
-        .ok_or(ParseError::InvalidRequestLine)?;
+    let first_end = block.windows(2).position(|w| w == b"\r\n").unwrap_or(block.len());
     let request_line = &block[..first_end];
     let first_space = request_line.iter().position(|b| *b == b' ')
         .ok_or(ParseError::InvalidRequestLine)?;
@@ -83,7 +82,7 @@ pub fn parse_http1_request_bytes(
     }
 
     let mut headers: Vec<(&[u8], &[u8])> = Vec::new();
-    let mut cursor = first_end + 2;
+    let mut cursor = if first_end < block.len() { first_end + 2 } else { block.len() };
     let mut content_length: Option<&[u8]> = None;
     let mut has_transfer_encoding = false;
     while cursor < block.len() {
@@ -293,7 +292,7 @@ mod tests {
     fn parses_tls_client_hello_sni() {
         let mut body = vec![0x03,0x03]; body.extend([0u8; 32]); body.push(0); // session
         body.extend([0,2,0x13,0x01]); body.extend([1,0]); // cipher + compression
-        let sni = [0,0,0,14,0,12,0,0,9,b'e',b'x',b'a',b'm',b'p',b'l',b'e'];
+        let sni = [0,0,0,12,0,10,0,0,7,b'e',b'x',b'a',b'm',b'p',b'l',b'e'];
         body.extend([(sni.len() >> 8) as u8, sni.len() as u8]); body.extend(sni);
         let mut hello = vec![1,0,0,0]; let hlen = body.len();
         hello[1] = ((hlen >> 16) & 0xff) as u8; hello[2] = ((hlen >> 8) & 0xff) as u8; hello[3] = (hlen & 0xff) as u8;
@@ -306,5 +305,15 @@ mod tests {
     #[test]
     fn rejects_truncated_tls_record() {
         assert_eq!(parse_tls_client_hello_sni(&[22,3,1,0,10,1]), Err(ParseError::Incomplete));
+    }
+}
+
+#[cfg(test)]
+mod empty_headers_test {
+    use super::*;
+    #[test]
+    fn accepts_http_request_without_headers() {
+        let parsed = parse_http1_request("GET / HTTP/1.0\\r\\n\\r\\n", 1024).unwrap();
+        assert!(parsed.headers.is_empty());
     }
 }
