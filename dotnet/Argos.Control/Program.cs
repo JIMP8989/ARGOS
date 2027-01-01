@@ -442,7 +442,7 @@ Commands:
   interfaces
       List operating-system network interfaces.
   capture --interface <name-or-adapter-id> [--seconds N] [--json]
-      Capture and decode L2-L4 packets. Without --seconds, run until Ctrl+C.
+      Capture and decode L2-L7 metadata. Without --seconds, run until Ctrl+C.
 
 Examples:
   argos-control self-test
