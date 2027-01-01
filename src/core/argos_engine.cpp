@@ -128,6 +128,8 @@ int32_t decode_packet(const uint8_t* packet, uint32_t captured_length,
           : (static_cast<uint32_t>(packet[transport_offset + 1]) + 1u) * 8u;
       if (header_length < 8 || !has_bytes(ip_end, transport_offset, header_length))
         return ARGOS_STATUS_TRUNCATED;
+      if (header_length > kMaxIpv6ExtensionBytes - extension_bytes)
+        return ARGOS_STATUS_LIMIT_EXCEEDED;
       transport_offset += header_length;
       extension_bytes += header_length;
       protocol = next;
