@@ -157,7 +157,7 @@ pub fn parse_dns_question(packet: &[u8]) -> Result<DnsQuestion, ParseError> {
         if length & 0xC0 == 0xC0 {
             let second = *packet.get(cursor + 1).ok_or(ParseError::Incomplete)?;
             let pointer = (((length & 0x3F) as usize) << 8) | second as usize;
-            if pointer >= packet.len() || visited.contains(&pointer) || jumps >= 32 {
+            if pointer >= cursor || pointer >= packet.len() || visited.contains(&pointer) || jumps >= 32 {
                 return Err(ParseError::InvalidDnsName);
             }
             visited.push(pointer);
