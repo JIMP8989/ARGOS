@@ -2,12 +2,23 @@
 
 Report vulnerabilities privately through GitHub Security Advisories; do not publish exploitable details in public issues.
 
-Engineering requirements:
-- Treat captured packets and protocol fields as untrusted input.
-- Bound lengths, allocations, queues and parser loops.
-- Avoid unsafe Rust unless a reviewed FFI boundary requires it.
-- Keep capture privileges isolated to the capture adapter.
-- Do not log payloads or credentials by default.
-- Add regression tests for security-relevant parser fixes.
+## Engineering requirements
 
-Current limitations: this foundation does not capture traffic. Its HTTP parser handles a bounded HTTP/1.x request-header section only; it does not reassemble streams, parse bodies or decrypt TLS.
+- Treat captured packets and all protocol fields as untrusted input.
+- Bound lengths, allocations, queues, parser loops, fragment counts and flow-table entries.
+- Keep capture privileges isolated to the capture adapter. Linux live capture requires CAP_NET_RAW or equivalent privilege; never silently elevate.
+- The Linux TPACKET_V3 callback receives borrowed mmap-backed packet bytes. Consumers must not retain the pointer after callback return; asynchronous processing must copy into a bounded owned buffer.
+- Stop and join capture workers before unmapping rings or releasing handles.
+- Avoid unsafe Rust unless a reviewed FFI boundary requires it; current Rust parser crate forbids unsafe code.
+- Do not log payloads, authentication headers, cookies, TLS secrets or credentials by default.
+- Add regression tests for security-relevant parser and memory-lifetime fixes.
+- Do not claim packet-loss guarantees without measuring kernel drops and end-to-end queue loss under a reproducible workload.
+
+## Current limitations
+
+- Linux AF_PACKET/TPACKET_V3 capture is implemented, but kernel drop telemetry, ring-overflow reporting, promiscuous-mode control and performance acceptance are pending.
+- Windows NDISAPI/WinpkFilter and macOS capture adapters are not implemented.
+- C++ parses bounded L2-L4 metadata but does not yet reassemble IP fragments or TCP streams.
+- Rust parses bounded HTTP/1 request headers, a DNS first question and SNI from a complete single-record TLS ClientHello. It does not reassemble TCP/TLS streams, parse full HTTP bodies or decrypt TLS.
+- Rust parsing is not yet wired into the C++ packet engine through FFI.
+- TLS decryption, PCAPNG/JSONL export and production SIEM integrations are not implemented.
