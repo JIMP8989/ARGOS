@@ -366,9 +366,9 @@ impl Default for ArgosRustParseResult {
     }
 }
 
-unsafe fn prepare_ffi_result(
+unsafe fn prepare_ffi_result<'a>(
     output: *mut ArgosRustParseResult,
-) -> Result<&'static mut ArgosRustParseResult, i32> {
+) -> Result<&'a mut ArgosRustParseResult, i32> {
     if output.is_null() {
         return Err(-1);
     }
@@ -443,10 +443,10 @@ pub unsafe extern "C" fn argos_rust_parse_http1(
     match parsed {
         Ok(request) => {
             result.protocol = 1; // HTTP/1
-            result.field0_offset = request.method.as_ptr() as usize
+            result.field0_offset = (request.method.as_ptr() as usize)
                 .saturating_sub(bytes.as_ptr() as usize) as u32;
             result.field0_length = request.method.len() as u32;
-            result.field1_offset = request.target.as_ptr() as usize
+            result.field1_offset = (request.target.as_ptr() as usize)
                 .saturating_sub(bytes.as_ptr() as usize) as u32;
             result.field1_length = request.target.len() as u32;
             result.status = ARGOS_RUST_STATUS_OK;
@@ -531,5 +531,36 @@ pub unsafe extern "C" fn argos_rust_parse_tls_client_hello(
             result.status = status;
             status
         }
+    }
+}
+
+
+#[cfg(test)]
+mod ffi_tests {
+    use super::*;
+
+    #[test]
+    fn ffi_http_returns_offsets_into_borrowed_input() {
+        let input = b"GET /ffi HTTP/1.1\r\nHost: example.test\r\n\r\n";
+        let mut result = ArgosRustParseResult::default();
+        // SAFETY: The input slice and output struct remain valid for the call.
+        let status = unsafe {
+            argos_rust_parse_http1(
+                input.as_ptr(), input.len() as u32, 8192, 16, &mut result
+            )
+        };
+        assert_eq!(status, ARGOS_RUST_STATUS_OK);
+        assert_eq!(&input[result.field0_offset as usize..][..result.field0_length as usize], b"GET");
+        assert_eq!(&input[result.field1_offset as usize..][..result.field1_length as usize], b"/ffi");
+    }
+
+    #[test]
+    fn ffi_dns_returns_bounded_inline_name() {
+        let input = [0,1,1,0,0,1,0,0,0,0,0,0,3,b'd',b'n',b's',0,0,1,0,1];
+        let mut result = ArgosRustParseResult::default();
+        // SAFETY: The input slice and output struct remain valid for the call.
+        let status = unsafe { argos_rust_parse_dns(input.as_ptr(), input.len() as u32, &mut result) };
+        assert_eq!(status, ARGOS_RUST_STATUS_OK);
+        assert_eq!(&result.value[..result.value_length as usize], b"dns");
     }
 }
