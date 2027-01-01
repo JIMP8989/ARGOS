@@ -45,9 +45,32 @@ internal static class Native
         public fixed byte DestinationAddress[16];
     }
 
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    internal delegate void PacketCallback(
-        IntPtr packet, uint capturedLength, uint wireLength, ulong timestampNs, IntPtr userData);
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct EngineStats
+    {
+        public uint StructSize;
+        public uint Reserved;
+        public ulong PacketsProcessed;
+        public ulong BytesProcessed;
+        public ulong PacketsParsed;
+        public ulong MalformedPackets;
+        public ulong TruncatedPackets;
+        public ulong UnsupportedPackets;
+        public ulong TcpPackets;
+        public ulong UdpPackets;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct CaptureStats
+    {
+        public uint StructSize;
+        public uint Flags;
+        public ulong PacketsDelivered;
+        public ulong BytesDelivered;
+        public ulong KernelPackets;
+        public ulong KernelDrops;
+        public ulong QueueFreezes;
+    }
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     internal static extern uint argos_abi_version();
@@ -59,31 +82,20 @@ internal static class Native
     internal static extern void argos_engine_destroy(IntPtr engine);
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
-    internal static extern int argos_engine_process_packet(
-        IntPtr engine, IntPtr packet, uint capturedLength, uint wireLength, ref PacketInfo info);
+    internal static extern int argos_engine_get_stats(IntPtr engine, ref EngineStats stats);
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
-    internal static extern int argos_capture_start(
+    internal static extern int argos_capture_start_engine(
         [MarshalAs(UnmanagedType.LPUTF8Str)] string interfaceName,
         in CaptureConfig config,
-        PacketCallback callback,
-        IntPtr userData,
+        IntPtr engine,
         out IntPtr capture);
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
-    internal static extern void argos_capture_stop(IntPtr capture);
-}
+    internal static extern int argos_capture_get_stats(IntPtr capture, ref CaptureStats stats);
 
-internal sealed class CaptureContext
-{
-    public required IntPtr Engine { get; init; }
-    public long Packets;
-    public long Bytes;
-    public long Parsed;
-    public long Malformed;
-    public long Truncated;
-    public long Tcp;
-    public long Udp;
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void argos_capture_stop(IntPtr capture);
 }
 
 internal static class Program
@@ -128,13 +140,17 @@ internal static class Program
 
     private static int SelfTest()
     {
-        if (Marshal.SizeOf<Native.EngineConfig>() != 16 ||
-            Marshal.SizeOf<Native.CaptureConfig>() != 20 ||
-            Marshal.SizeOf<Native.PacketInfo>() != 68)
+        int engineSize = Marshal.SizeOf<Native.EngineConfig>();
+        int captureConfigSize = Marshal.SizeOf<Native.CaptureConfig>();
+        int packetInfoSize = Marshal.SizeOf<Native.PacketInfo>();
+        int engineStatsSize = Marshal.SizeOf<Native.EngineStats>();
+        int captureStatsSize = Marshal.SizeOf<Native.CaptureStats>();
+        if (engineSize != 16 || captureConfigSize != 20 || packetInfoSize != 68 ||
+            engineStatsSize != 72 || captureStatsSize != 48)
         {
             Console.Error.WriteLine(
-                $"Managed ABI layout mismatch: engine={Marshal.SizeOf<Native.EngineConfig>()}, " +
-                $"capture={Marshal.SizeOf<Native.CaptureConfig>()}, packet={Marshal.SizeOf<Native.PacketInfo>()}");
+                $"Managed ABI layout mismatch: engine={engineSize}, captureConfig={captureConfigSize}, " +
+                $"packetInfo={packetInfoSize}, engineStats={engineStatsSize}, captureStats={captureStatsSize}");
             return 1;
         }
 
@@ -147,7 +163,7 @@ internal static class Program
 
         var config = new Native.EngineConfig
         {
-            StructSize = (uint)Marshal.SizeOf<Native.EngineConfig>(),
+            StructSize = (uint)engineSize,
             AbiVersion = ExpectedAbi,
             MaxFlows = 4096,
             Flags = 0
@@ -162,7 +178,15 @@ internal static class Program
 
         try
         {
+            var stats = new Native.EngineStats { StructSize = (uint)engineStatsSize };
+            int statsStatus = Native.argos_engine_get_stats(engine, ref stats);
+            if (statsStatus != 0)
+            {
+                Console.Error.WriteLine($"Native engine statistics ABI failed: {statsStatus}");
+                return 1;
+            }
             Console.WriteLine($"ARGOS native ABI 0x{abi:X8}: PASS");
+            Console.WriteLine($"ABI layouts: EngineConfig={engineSize}, CaptureConfig={captureConfigSize}, PacketInfo={packetInfoSize}, EngineStats={engineStatsSize}, CaptureStats={captureStatsSize}");
             return 0;
         }
         finally
@@ -261,10 +285,6 @@ internal static class Program
             cancellation.Cancel();
         };
         Console.CancelKeyPress += cancelHandler;
-
-        var context = new CaptureContext { Engine = engine };
-        GCHandle contextHandle = GCHandle.Alloc(context);
-        Native.PacketCallback callback = OnPacket;
         IntPtr capture = IntPtr.Zero;
 
         try
@@ -278,8 +298,8 @@ internal static class Program
                 RetireTimeoutMs = 64
             };
 
-            int startStatus = Native.argos_capture_start(
-                interfaceName, in captureConfig, callback, GCHandle.ToIntPtr(contextHandle), out capture);
+            int startStatus = Native.argos_capture_start_engine(
+                interfaceName, in captureConfig, engine, out capture);
             if (startStatus != 0 || capture == IntPtr.Zero)
             {
                 Console.Error.WriteLine($"Capture start failed: {StatusText(startStatus)} ({startStatus})");
@@ -295,91 +315,78 @@ internal static class Program
 
                 try
                 {
-                    awaitDelay(cancellation.Token).GetAwaiter().GetResult();
+                    Task.Delay(TimeSpan.FromSeconds(1), cancellation.Token).GetAwaiter().GetResult();
                 }
                 catch (OperationCanceledException)
                 {
                     break;
                 }
 
-                var snapshot = new
-                {
-                    timestamp = DateTimeOffset.UtcNow,
-                    packets = Interlocked.Read(ref context.Packets),
-                    bytes = Interlocked.Read(ref context.Bytes),
-                    parsed = Interlocked.Read(ref context.Parsed),
-                    malformed = Interlocked.Read(ref context.Malformed),
-                    truncated = Interlocked.Read(ref context.Truncated),
-                    tcp = Interlocked.Read(ref context.Tcp),
-                    udp = Interlocked.Read(ref context.Udp)
-                };
-
-                if (json)
-                    Console.WriteLine(JsonSerializer.Serialize(snapshot));
-                else
-                    Console.WriteLine($"packets={snapshot.packets:N0} bytes={snapshot.bytes:N0} parsed={snapshot.parsed:N0} malformed={snapshot.malformed:N0} truncated={snapshot.truncated:N0} tcp={snapshot.tcp:N0} udp={snapshot.udp:N0}");
+                PrintCaptureSnapshot(engine, capture, json);
             }
 
+            PrintCaptureSnapshot(engine, capture, json);
             return 0;
         }
         finally
         {
             if (capture != IntPtr.Zero)
                 Native.argos_capture_stop(capture);
-            if (contextHandle.IsAllocated)
-                contextHandle.Free();
             Native.argos_engine_destroy(engine);
             Console.CancelKeyPress -= cancelHandler;
         }
     }
 
-    private static Task awaitDelay(CancellationToken token) =>
-        Task.Delay(TimeSpan.FromSeconds(1), token);
-
-    private static void OnPacket(
-        IntPtr packet, uint capturedLength, uint wireLength, ulong timestampNs, IntPtr userData)
+    private static void PrintCaptureSnapshot(IntPtr engine, IntPtr capture, bool json)
     {
-        _ = timestampNs;
-        try
+        var engineStats = new Native.EngineStats
         {
-            var handle = GCHandle.FromIntPtr(userData);
-            if (handle.Target is not CaptureContext context)
-                return;
-
-            var info = new Native.PacketInfo
-            {
-                StructSize = (uint)Marshal.SizeOf<Native.PacketInfo>()
-            };
-            int status = Native.argos_engine_process_packet(
-                context.Engine, packet, capturedLength, wireLength, ref info);
-
-            Interlocked.Increment(ref context.Packets);
-            Interlocked.Add(ref context.Bytes, capturedLength);
-            if (status == 0)
-            {
-                Interlocked.Increment(ref context.Parsed);
-                if (info.TransportProtocol == 6) Interlocked.Increment(ref context.Tcp);
-                if (info.TransportProtocol == 17) Interlocked.Increment(ref context.Udp);
-            }
-            else if (status == 4)
-            {
-                Interlocked.Increment(ref context.Malformed);
-            }
-            else if (status == 5)
-            {
-                Interlocked.Increment(ref context.Truncated);
-            }
-        }
-        catch
+            StructSize = (uint)Marshal.SizeOf<Native.EngineStats>()
+        };
+        var captureStats = new Native.CaptureStats
         {
-            // Never allow a managed exception to unwind through a native callback frame.
-        }
+            StructSize = (uint)Marshal.SizeOf<Native.CaptureStats>()
+        };
+
+        int engineStatus = Native.argos_engine_get_stats(engine, ref engineStats);
+        int captureStatus = Native.argos_capture_get_stats(capture, ref captureStats);
+        if (engineStatus != 0)
+            throw new InvalidOperationException($"Engine statistics failed: {engineStatus}");
+
+        var snapshot = new
+        {
+            timestamp = DateTimeOffset.UtcNow,
+            packets = engineStats.PacketsProcessed,
+            bytes = engineStats.BytesProcessed,
+            parsed = engineStats.PacketsParsed,
+            malformed = engineStats.MalformedPackets,
+            truncated = engineStats.TruncatedPackets,
+            unsupported = engineStats.UnsupportedPackets,
+            tcp = engineStats.TcpPackets,
+            udp = engineStats.UdpPackets,
+            packetsDelivered = captureStats.PacketsDelivered,
+            bytesDelivered = captureStats.BytesDelivered,
+            kernelPackets = captureStats.KernelPackets,
+            kernelDrops = captureStats.KernelDrops,
+            queueFreezes = captureStats.QueueFreezes,
+            kernelDropStatsAvailable = captureStatus == 0 &&
+                (captureStats.Flags & 1U) == 0
+        };
+
+        if (json)
+            Console.WriteLine(JsonSerializer.Serialize(snapshot));
+        else
+            Console.WriteLine(
+                $"packets={snapshot.packets:N0} bytes={snapshot.bytes:N0} parsed={snapshot.parsed:N0} " +
+                $"malformed={snapshot.malformed:N0} truncated={snapshot.truncated:N0} unsupported={snapshot.unsupported:N0} " +
+                $"tcp={snapshot.tcp:N0} udp={snapshot.udp:N0} kernelDrops=" +
+                (snapshot.kernelDropStatsAvailable ? snapshot.kernelDrops.ToString("N0") : "unavailable"));
     }
 
     private static string StatusText(int status) => status switch
     {
         1 => "Invalid argument or interface",
-        2 => "Capture backend unavailable or permission denied",
+        2 => "Capture backend unavailable",
         3 => "Native internal error",
         7 => "Insufficient privileges for packet capture",
         _ => "Unknown capture error"
