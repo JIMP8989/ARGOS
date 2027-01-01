@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -312,6 +313,9 @@ internal static class Program
             }
 
             Console.WriteLine($"Capturing on {interfaceName}. Press Ctrl+C to stop.");
+            ulong previousPackets = 0;
+            ulong previousBytes = 0;
+            long previousTicks = Stopwatch.GetTimestamp();
             var started = DateTimeOffset.UtcNow;
             while (!cancellation.IsCancellationRequested)
             {
@@ -327,10 +331,10 @@ internal static class Program
                     break;
                 }
 
-                PrintCaptureSnapshot(engine, capture, json);
+                PrintCaptureSnapshot(engine, capture, json, ref previousPackets, ref previousBytes, ref previousTicks);
             }
 
-            PrintCaptureSnapshot(engine, capture, json);
+            PrintCaptureSnapshot(engine, capture, json, ref previousPackets, ref previousBytes, ref previousTicks);
             return 0;
         }
         finally
@@ -342,7 +346,9 @@ internal static class Program
         }
     }
 
-    private static void PrintCaptureSnapshot(IntPtr engine, IntPtr capture, bool json)
+    private static void PrintCaptureSnapshot(
+        IntPtr engine, IntPtr capture, bool json,
+        ref ulong previousPackets, ref ulong previousBytes, ref long previousTicks)
     {
         var engineStats = new Native.EngineStats
         {
@@ -358,9 +364,20 @@ internal static class Program
         if (engineStatus != 0)
             throw new InvalidOperationException($"Engine statistics failed: {engineStatus}");
 
+        long currentTicks = Stopwatch.GetTimestamp();
+        double elapsedSeconds = Math.Max(
+            (currentTicks - previousTicks) / (double)Stopwatch.Frequency, 0.000001);
+        double packetsPerSecond = (engineStats.PacketsProcessed - previousPackets) / elapsedSeconds;
+        double megabitsPerSecond = ((engineStats.BytesProcessed - previousBytes) * 8.0 / 1_000_000.0) / elapsedSeconds;
+        previousPackets = engineStats.PacketsProcessed;
+        previousBytes = engineStats.BytesProcessed;
+        previousTicks = currentTicks;
+
         var snapshot = new
         {
             timestamp = DateTimeOffset.UtcNow,
+            packetsPerSecond,
+            megabitsPerSecond,
             packets = engineStats.PacketsProcessed,
             bytes = engineStats.BytesProcessed,
             parsed = engineStats.PacketsParsed,
@@ -387,7 +404,8 @@ internal static class Program
             Console.WriteLine(JsonSerializer.Serialize(snapshot));
         else
             Console.WriteLine(
-                $"packets={snapshot.packets:N0} bytes={snapshot.bytes:N0} parsed={snapshot.parsed:N0} " +
+                $"packets={snapshot.packets:N0} pps={snapshot.packetsPerSecond:N0} Mbps={snapshot.megabitsPerSecond:N2} " +
+                $"bytes={snapshot.bytes:N0} parsed={snapshot.parsed:N0} " +
                 $"malformed={snapshot.malformed:N0} truncated={snapshot.truncated:N0} unsupported={snapshot.unsupported:N0} " +
                 $"tcp={snapshot.tcp:N0} udp={snapshot.udp:N0} http={snapshot.http1Requests:N0} " +
                 $"dns={snapshot.dnsQuestions:N0} tlsSni={snapshot.tlsSni:N0} l7Incomplete={snapshot.l7Incomplete:N0} " +
