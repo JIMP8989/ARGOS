@@ -229,6 +229,14 @@ internal static class Program
         return 0;
     }
 
+
+    // Keep informational text off stdout in JSON mode so stdout remains machine-parseable.
+    internal static void WriteCaptureBanner(string interfaceName, bool json, TextWriter output)
+    {
+        if (!json)
+            output.WriteLine($"Capturing on {interfaceName}. Press Ctrl+C to stop.");
+    }
+
     private static int Capture(string[] args)
     {
         string? interfaceName = null;
@@ -312,14 +320,14 @@ internal static class Program
                 return startStatus is 2 or 7 ? 10 : 1;
             }
 
-            Console.WriteLine($"Capturing on {interfaceName}. Press Ctrl+C to stop.");
+            WriteCaptureBanner(interfaceName, json, Console.Out);
             ulong previousPackets = 0;
             ulong previousBytes = 0;
             long previousTicks = Stopwatch.GetTimestamp();
-            var started = DateTimeOffset.UtcNow;
+            var started = Stopwatch.StartNew();
             while (!cancellation.IsCancellationRequested)
             {
-                if (seconds > 0 && DateTimeOffset.UtcNow - started >= TimeSpan.FromSeconds(seconds))
+                if (seconds > 0 && started.Elapsed >= TimeSpan.FromSeconds(seconds))
                     break;
 
                 try
