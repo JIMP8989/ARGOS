@@ -1,13 +1,180 @@
 #include "argos/argos_abi.h"
+
 #include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <new>
-struct argos_engine { uint32_t max_flows; uint32_t flags; };
+
+struct argos_engine {
+  uint32_t max_flows;
+  uint32_t flags;
+};
+
+namespace {
+constexpr uint16_t kEtherTypeIpv4 = 0x0800;
+constexpr uint16_t kEtherTypeIpv6 = 0x86DD;
+constexpr uint16_t kEtherTypeVlan = 0x8100;
+constexpr uint16_t kEtherTypeQinQ = 0x88A8;
+constexpr uint16_t kEtherTypeVlan9100 = 0x9100;
+constexpr uint32_t kMaxIpv6ExtensionHeaders = 8;
+constexpr uint32_t kMaxIpv6ExtensionBytes = 2048;
+
+uint16_t read_be16(const uint8_t* p) noexcept {
+  return static_cast<uint16_t>((static_cast<uint16_t>(p[0]) << 8) | p[1]);
+}
+
+bool has_bytes(uint32_t length, uint32_t offset, uint32_t needed) noexcept {
+  return offset <= length && needed <= length - offset;
+}
+
+bool is_vlan(uint16_t ether_type) noexcept {
+  return ether_type == kEtherTypeVlan || ether_type == kEtherTypeQinQ ||
+         ether_type == kEtherTypeVlan9100;
+}
+
+int32_t decode_packet(const uint8_t* packet, uint32_t captured_length,
+                      uint32_t wire_length, argos_packet_info* out) noexcept {
+  if (captured_length < 14) return ARGOS_STATUS_TRUNCATED;
+
+  out->captured_length = captured_length;
+  out->wire_length = wire_length == 0 ? captured_length : wire_length;
+
+  uint32_t offset = 14;
+  uint16_t ether_type = read_be16(packet + 12);
+  while (is_vlan(ether_type)) {
+    if (out->vlan_count >= 2) return ARGOS_STATUS_LIMIT_EXCEEDED;
+    if (!has_bytes(captured_length, offset, 4)) return ARGOS_STATUS_TRUNCATED;
+    ether_type = read_be16(packet + offset + 2);
+    offset += 4;
+    ++out->vlan_count;
+  }
+  out->ether_type = ether_type;
+
+  uint32_t ip_end = captured_length;
+  uint8_t protocol = 0;
+  uint32_t transport_offset = 0;
+
+  if (ether_type == kEtherTypeIpv4) {
+    if (!has_bytes(captured_length, offset, 20)) return ARGOS_STATUS_TRUNCATED;
+    const uint8_t version_ihl = packet[offset];
+    if ((version_ihl >> 4) != 4) return ARGOS_STATUS_MALFORMED_PACKET;
+    const uint32_t header_length = static_cast<uint32_t>(version_ihl & 0x0Fu) * 4u;
+    if (header_length < 20) return ARGOS_STATUS_MALFORMED_PACKET;
+    if (!has_bytes(captured_length, offset, header_length)) return ARGOS_STATUS_TRUNCATED;
+    const uint16_t total_length = read_be16(packet + offset + 2);
+    if (total_length < header_length) return ARGOS_STATUS_MALFORMED_PACKET;
+    if (!has_bytes(captured_length, offset, total_length)) return ARGOS_STATUS_TRUNCATED;
+    ip_end = offset + total_length;
+    out->ip_version = 4;
+    std::memcpy(out->source_address + 12, packet + offset + 12, 4);
+    std::memcpy(out->destination_address + 12, packet + offset + 16, 4);
+    protocol = packet[offset + 9];
+    const uint16_t fragment = read_be16(packet + offset + 6);
+    const uint16_t fragment_offset = static_cast<uint16_t>(fragment & 0x1FFFu);
+    const bool more_fragments = (fragment & 0x2000u) != 0;
+    if (fragment_offset != 0 || more_fragments) out->flags |= ARGOS_PACKET_FLAG_FRAGMENTED;
+    if (more_fragments) out->flags |= ARGOS_PACKET_FLAG_MORE_FRAGMENTS;
+    transport_offset = offset + header_length;
+    if (fragment_offset != 0) {
+      out->payload_offset = transport_offset;
+      out->payload_length = ip_end - transport_offset;
+      return ARGOS_STATUS_OK;
+    }
+  } else if (ether_type == kEtherTypeIpv6) {
+    if (!has_bytes(captured_length, offset, 40)) return ARGOS_STATUS_TRUNCATED;
+    if ((packet[offset] >> 4) != 6) return ARGOS_STATUS_MALFORMED_PACKET;
+    const uint16_t payload_length = read_be16(packet + offset + 4);
+    if (payload_length == 0) return ARGOS_STATUS_UNSUPPORTED; // IPv6 jumbograms are not implemented.
+    if (!has_bytes(captured_length, offset + 40, payload_length)) return ARGOS_STATUS_TRUNCATED;
+    ip_end = offset + 40 + payload_length;
+    out->ip_version = 6;
+    std::memcpy(out->source_address, packet + offset + 8, 16);
+    std::memcpy(out->destination_address, packet + offset + 24, 16);
+    protocol = packet[offset + 6];
+    transport_offset = offset + 40;
+
+    uint32_t extension_bytes = 0;
+    uint32_t extension_count = 0;
+    while (protocol == 0 || protocol == 43 || protocol == 44 || protocol == 51 ||
+           protocol == 60 || protocol == 135) {
+      if (++extension_count > kMaxIpv6ExtensionHeaders ||
+          extension_bytes >= kMaxIpv6ExtensionBytes) return ARGOS_STATUS_LIMIT_EXCEEDED;
+      if (protocol == 44) {
+        if (!has_bytes(ip_end, transport_offset, 8)) return ARGOS_STATUS_TRUNCATED;
+        const uint8_t next = packet[transport_offset];
+        const uint16_t fragment = read_be16(packet + transport_offset + 2);
+        const uint16_t fragment_offset = static_cast<uint16_t>((fragment & 0xFFF8u) >> 3);
+        const bool more_fragments = (fragment & 1u) != 0;
+        out->flags |= ARGOS_PACKET_FLAG_FRAGMENTED;
+        if (more_fragments) out->flags |= ARGOS_PACKET_FLAG_MORE_FRAGMENTS;
+        transport_offset += 8;
+        extension_bytes += 8;
+        protocol = next;
+        out->flags |= ARGOS_PACKET_FLAG_IPV6_EXTENSIONS;
+        if (fragment_offset != 0) {
+          out->payload_offset = transport_offset;
+          out->payload_length = ip_end - transport_offset;
+          return ARGOS_STATUS_OK;
+        }
+        continue;
+      }
+      if (!has_bytes(ip_end, transport_offset, 2)) return ARGOS_STATUS_TRUNCATED;
+      const uint8_t next = packet[transport_offset];
+      const uint32_t header_length = protocol == 51
+          ? (static_cast<uint32_t>(packet[transport_offset + 1]) + 2u) * 4u
+          : (static_cast<uint32_t>(packet[transport_offset + 1]) + 1u) * 8u;
+      if (header_length < 8 || !has_bytes(ip_end, transport_offset, header_length))
+        return ARGOS_STATUS_TRUNCATED;
+      transport_offset += header_length;
+      extension_bytes += header_length;
+      protocol = next;
+      out->flags |= ARGOS_PACKET_FLAG_IPV6_EXTENSIONS;
+    }
+  } else {
+    return ARGOS_STATUS_UNSUPPORTED;
+  }
+
+  out->transport_protocol = protocol;
+  if (protocol == ARGOS_TRANSPORT_TCP) {
+    if (!has_bytes(ip_end, transport_offset, 20)) return ARGOS_STATUS_TRUNCATED;
+    const uint32_t tcp_header_length =
+        static_cast<uint32_t>(packet[transport_offset + 12] >> 4) * 4u;
+    if (tcp_header_length < 20) return ARGOS_STATUS_MALFORMED_PACKET;
+    if (!has_bytes(ip_end, transport_offset, tcp_header_length)) return ARGOS_STATUS_TRUNCATED;
+    out->source_port = read_be16(packet + transport_offset);
+    out->destination_port = read_be16(packet + transport_offset + 2);
+    out->payload_offset = transport_offset + tcp_header_length;
+    out->payload_length = ip_end - out->payload_offset;
+    out->flags |= ARGOS_PACKET_FLAG_TCP;
+  } else if (protocol == ARGOS_TRANSPORT_UDP) {
+    if (!has_bytes(ip_end, transport_offset, 8)) return ARGOS_STATUS_TRUNCATED;
+    const uint16_t udp_length = read_be16(packet + transport_offset + 4);
+    if (udp_length < 8 || !has_bytes(ip_end, transport_offset, udp_length))
+      return ARGOS_STATUS_MALFORMED_PACKET;
+    out->source_port = read_be16(packet + transport_offset);
+    out->destination_port = read_be16(packet + transport_offset + 2);
+    out->payload_offset = transport_offset + 8;
+    out->payload_length = static_cast<uint32_t>(udp_length) - 8u;
+    out->flags |= ARGOS_PACKET_FLAG_UDP;
+  } else {
+    out->payload_offset = transport_offset;
+    out->payload_length = ip_end - transport_offset;
+  }
+  return ARGOS_STATUS_OK;
+}
+} // namespace
+
 extern "C" uint32_t ARGOS_CALL argos_abi_version(void) { return ARGOS_ABI_VERSION; }
-extern "C" int32_t ARGOS_CALL argos_engine_create(const argos_engine_config* config, argos_engine** out_engine) {
+
+extern "C" int32_t ARGOS_CALL argos_engine_create(const argos_engine_config* config,
+                                                   argos_engine** out_engine) {
   if (out_engine == nullptr) return ARGOS_STATUS_INVALID_ARGUMENT;
   *out_engine = nullptr;
-  if (config == nullptr || config->struct_size < sizeof(argos_engine_config)) return ARGOS_STATUS_INVALID_ARGUMENT;
+  if (config == nullptr || config->struct_size < sizeof(argos_engine_config))
+    return ARGOS_STATUS_INVALID_ARGUMENT;
   if (config->abi_version != ARGOS_ABI_VERSION) return ARGOS_STATUS_UNSUPPORTED;
   const uint32_t max_flows = std::clamp(config->max_flows, 1u, 1'000'000u);
   auto* engine = new (std::nothrow) argos_engine{max_flows, config->flags};
@@ -15,11 +182,28 @@ extern "C" int32_t ARGOS_CALL argos_engine_create(const argos_engine_config* con
   *out_engine = engine;
   return ARGOS_STATUS_OK;
 }
+
 extern "C" void ARGOS_CALL argos_engine_destroy(argos_engine* engine) { delete engine; }
-extern "C" int32_t ARGOS_CALL argos_engine_get_info(argos_engine* engine, argos_engine_info* out_info) {
-  if (engine == nullptr || out_info == nullptr || out_info->struct_size < sizeof(argos_engine_info)) return ARGOS_STATUS_INVALID_ARGUMENT;
+
+extern "C" int32_t ARGOS_CALL argos_engine_get_info(argos_engine* engine,
+                                                      argos_engine_info* out_info) {
+  if (engine == nullptr || out_info == nullptr ||
+      out_info->struct_size < sizeof(argos_engine_info)) return ARGOS_STATUS_INVALID_ARGUMENT;
   out_info->abi_version = ARGOS_ABI_VERSION;
   std::snprintf(out_info->version, sizeof(out_info->version), "%s", "2.0.0");
   std::snprintf(out_info->build_id, sizeof(out_info->build_id), "%s", "source-build");
   return ARGOS_STATUS_OK;
+}
+
+extern "C" int32_t ARGOS_CALL argos_engine_process_packet(
+    argos_engine* engine, const uint8_t* packet, uint32_t captured_length,
+    uint32_t wire_length, argos_packet_info* out_info) {
+  if (engine == nullptr || packet == nullptr || out_info == nullptr ||
+      out_info->struct_size < sizeof(argos_packet_info) ||
+      (wire_length != 0 && wire_length < captured_length))
+    return ARGOS_STATUS_INVALID_ARGUMENT;
+  const uint32_t struct_size = out_info->struct_size;
+  std::memset(out_info, 0, sizeof(*out_info));
+  out_info->struct_size = struct_size;
+  return decode_packet(packet, captured_length, wire_length, out_info);
 }
