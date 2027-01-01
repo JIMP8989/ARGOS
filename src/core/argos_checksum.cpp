@@ -129,7 +129,7 @@ private:
     }
 
     const std::uint16_t computed = transport_checksum(pseudo, segment, checksum_offset);
-    const std::uint16_t wire_value = computed == 0 ? 0xFFFFu : computed;
+    const std::uint16_t wire_value = static_cast<std::uint16_t>(computed == 0 ? 0xFFFFu : computed);
     return {wire_value == stored ? ValidationState::Valid : ValidationState::Invalid,
             wire_value};
 }
