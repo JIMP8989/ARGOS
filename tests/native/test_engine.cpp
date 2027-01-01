@@ -6,7 +6,7 @@
 #include <cstring>
 
 namespace {
-#define CHECK(expression) do { if (!(expression)) { std::fprintf(stderr, "FAIL %s:%d: %s\\n", __FILE__, __LINE__, #expression); std::exit(EXIT_FAILURE); } } while (false)
+#define CHECK(expression) do { if (!(expression)) { std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #expression); std::exit(EXIT_FAILURE); } } while (false)
 bool test_ipv4_tcp(argos_engine* engine) {
   std::array<uint8_t, 58> frame{};
   frame[12] = 0x08; frame[13] = 0x00; // Ethernet IPv4
@@ -59,6 +59,20 @@ bool test_vlan_and_truncation(argos_engine* engine) {
   CHECK(argos_engine_process_packet(engine, vlan.data(), 10, 0, &info) == ARGOS_STATUS_TRUNCATED);
   return true;
 }
+
+bool test_rejects_malformed_and_bad_abi_sizes(argos_engine* engine) {
+  std::array<uint8_t, 58> frame{};
+  frame[12] = 0x08; frame[13] = 0x00;
+  frame[14] = 0x44; // IPv4 with invalid IHL (16 bytes)
+  frame[16] = 0x00; frame[17] = 0x2C;
+  argos_packet_info info{}; info.struct_size = sizeof(info);
+  CHECK(argos_engine_process_packet(engine, frame.data(), frame.size(), 0, &info) == ARGOS_STATUS_MALFORMED_PACKET);
+  info.struct_size = sizeof(info) - 1;
+  CHECK(argos_engine_process_packet(engine, frame.data(), frame.size(), 0, &info) == ARGOS_STATUS_INVALID_ARGUMENT);
+  info.struct_size = sizeof(info);
+  CHECK(argos_engine_process_packet(engine, frame.data(), frame.size(), frame.size() - 1, &info) == ARGOS_STATUS_INVALID_ARGUMENT);
+  return true;
+}
 } // namespace
 
 int main() {
@@ -75,6 +89,7 @@ int main() {
   CHECK(test_ipv4_tcp(engine));
   CHECK(test_ipv6_udp(engine));
   CHECK(test_vlan_and_truncation(engine));
+  CHECK(test_rejects_malformed_and_bad_abi_sizes(engine));
 
   config.abi_version = 0;
   argos_engine* rejected = nullptr;
