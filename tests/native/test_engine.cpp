@@ -2,10 +2,11 @@
 
 #include <array>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 namespace {
-#define CHECK(expression) do { if (!(expression)) { std::fprintf(stderr, "FAIL %s:%d: %s\\n", __FILE__, __LINE__, #expression); return false; } } while (false)
+#define CHECK(expression) do { if (!(expression)) { std::fprintf(stderr, "FAIL %s:%d: %s\\n", __FILE__, __LINE__, #expression); std::exit(EXIT_FAILURE); } } while (false)
 bool test_ipv4_tcp(argos_engine* engine) {
   std::array<uint8_t, 58> frame{};
   frame[12] = 0x08; frame[13] = 0x00; // Ethernet IPv4
