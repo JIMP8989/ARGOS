@@ -81,6 +81,11 @@ typedef struct argos_engine_stats {
   uint64_t unsupported_packets;
   uint64_t tcp_packets;
   uint64_t udp_packets;
+  uint64_t http1_requests;
+  uint64_t dns_questions;
+  uint64_t tls_sni;
+  uint64_t l7_incomplete;
+  uint64_t l7_errors;
 } argos_engine_stats;
 
 typedef struct argos_capture_stats {
