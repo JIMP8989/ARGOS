@@ -58,6 +58,11 @@ internal static class Native
         public ulong UnsupportedPackets;
         public ulong TcpPackets;
         public ulong UdpPackets;
+        public ulong Http1Requests;
+        public ulong DnsQuestions;
+        public ulong TlsSni;
+        public ulong L7Incomplete;
+        public ulong L7Errors;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -146,7 +151,7 @@ internal static class Program
         int engineStatsSize = Marshal.SizeOf<Native.EngineStats>();
         int captureStatsSize = Marshal.SizeOf<Native.CaptureStats>();
         if (engineSize != 16 || captureConfigSize != 20 || packetInfoSize != 68 ||
-            engineStatsSize != 72 || captureStatsSize != 48)
+            engineStatsSize != 112 || captureStatsSize != 48)
         {
             Console.Error.WriteLine(
                 $"Managed ABI layout mismatch: engine={engineSize}, captureConfig={captureConfigSize}, " +
@@ -364,6 +369,11 @@ internal static class Program
             unsupported = engineStats.UnsupportedPackets,
             tcp = engineStats.TcpPackets,
             udp = engineStats.UdpPackets,
+            http1Requests = engineStats.Http1Requests,
+            dnsQuestions = engineStats.DnsQuestions,
+            tlsSni = engineStats.TlsSni,
+            l7Incomplete = engineStats.L7Incomplete,
+            l7Errors = engineStats.L7Errors,
             packetsDelivered = captureStats.PacketsDelivered,
             bytesDelivered = captureStats.BytesDelivered,
             kernelPackets = captureStats.KernelPackets,
@@ -379,7 +389,9 @@ internal static class Program
             Console.WriteLine(
                 $"packets={snapshot.packets:N0} bytes={snapshot.bytes:N0} parsed={snapshot.parsed:N0} " +
                 $"malformed={snapshot.malformed:N0} truncated={snapshot.truncated:N0} unsupported={snapshot.unsupported:N0} " +
-                $"tcp={snapshot.tcp:N0} udp={snapshot.udp:N0} kernelDrops=" +
+                $"tcp={snapshot.tcp:N0} udp={snapshot.udp:N0} http={snapshot.http1Requests:N0} " +
+                $"dns={snapshot.dnsQuestions:N0} tlsSni={snapshot.tlsSni:N0} l7Incomplete={snapshot.l7Incomplete:N0} " +
+                $"l7Errors={snapshot.l7Errors:N0} kernelDrops=" +
                 (snapshot.kernelDropStatsAvailable ? snapshot.kernelDrops.ToString("N0") : "unavailable"));
     }
 
