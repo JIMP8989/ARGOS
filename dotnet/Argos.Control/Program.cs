@@ -451,7 +451,7 @@ Examples:
   argos-control capture --interface eth0 --json
 
 Capture requires platform support and sufficient privileges.
-The current CLI reports L2-L4 metadata only; TCP reassembly and L7 integration are pending.
+The CLI reports packet metadata and the available HTTP/1, DNS-question and TLS ClientHello/SNI parser results for complete protocol units present in individual packets. TCP stream reassembly and parsing across segmented packets are not implemented.
 """);
     }
 }
