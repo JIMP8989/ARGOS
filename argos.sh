@@ -43,13 +43,20 @@ parallel_jobs() {
   else printf '4\n'; fi
 }
 native_library() {
-  local name
+  local name pattern library
   case "$(uname -s)" in
-    Linux) name='libargos_engine.so' ;;
-    Darwin) name='libargos_engine.dylib' ;;
+    Linux) name='libargos_engine.so'; pattern='libargos_engine.so*' ;;
+    Darwin) name='libargos_engine.dylib'; pattern='libargos_engine*.dylib' ;;
     *) return 1 ;;
   esac
-  find "$BUILD_DIR" -name "$name" -print -quit 2>/dev/null
+  [[ -d "$BUILD_DIR" ]] || return 1
+  library="$(find "$BUILD_DIR" -name "$name" -print -quit 2>/dev/null || true)"
+  if [[ -n "$library" ]]; then printf '%s\\n' "$library"; return 0; fi
+  # CMake may emit only a fully versioned soname on some generators/platforms.
+  library="$(find "$BUILD_DIR" -type f -name "$pattern" -print -quit 2>/dev/null || true)"
+  [[ -n "$library" ]] || return 1
+  ln -sf "$library" "$BUILD_DIR/$name"
+  printf '%s\\n' "$BUILD_DIR/$name"
 }
 set_native_path() {
   local library="$1" directory
