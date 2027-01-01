@@ -11,13 +11,13 @@
 #include "argos/argos_abi.h"
 
 /* Import only the SDK's documented C exports; do not depend on its C++ class ABI. */
-__declspec(dllimport) HANDLE __stdcall OpenFilterDriver(const TCHAR* driver_name);
-__declspec(dllimport) VOID __stdcall CloseFilterDriver(HANDLE driver);
-__declspec(dllimport) DWORD __stdcall GetDriverVersion(HANDLE driver);
-__declspec(dllimport) BOOL __stdcall GetTcpipBoundAdaptersInfo(HANDLE driver, PTCP_AdapterList adapters);
-__declspec(dllimport) BOOL __stdcall SetAdapterMode(HANDLE driver, PADAPTER_MODE mode);
-__declspec(dllimport) BOOL __stdcall SetPacketEvent(HANDLE driver, HANDLE adapter, HANDLE event_handle);
-__declspec(dllimport) BOOL __stdcall ReadPackets(HANDLE driver, PETH_M_REQUEST request);
+HANDLE __stdcall OpenFilterDriver(const TCHAR* driver_name);
+VOID __stdcall CloseFilterDriver(HANDLE driver);
+DWORD __stdcall GetDriverVersion(HANDLE driver);
+BOOL __stdcall GetTcpipBoundAdaptersInfo(HANDLE driver, PTCP_AdapterList adapters);
+BOOL __stdcall SetAdapterMode(HANDLE driver, PADAPTER_MODE mode);
+BOOL __stdcall SetPacketEvent(HANDLE driver, HANDLE adapter, HANDLE event_handle);
+BOOL __stdcall ReadPackets(HANDLE driver, PETH_M_REQUEST request);
 
 #define ARGOS_NDIS_BATCH_SIZE 64U
 
