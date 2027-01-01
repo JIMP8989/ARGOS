@@ -19,7 +19,7 @@ NIC / NDIS or Linux packet socket
 | Platform | Capture implementation | Status |
 |---|---|---|
 | Linux | AF_PACKET + TPACKET_V3 + PACKET_RX_RING + mmap + poll | Implemented; requires CAP_NET_RAW or equivalent privilege |
-| Windows | NDISAPI/WinpkFilter adapter | Not implemented; current C stub returns UNSUPPORTED |
+| Windows | Optional C11 adapter calling NDISAPI C exports | Source added behind ARGOS_WITH_NDISAPI; requires external Common.h, NDISAPI import library and installed WinpkFilter driver; not yet compiled/verified |
 | macOS | Native capture adapter | Not implemented; current C stub returns UNSUPPORTED |
 
 The Linux adapter uses a bounded block ring and a dedicated pthread. Packet bytes passed to the callback are borrowed from the mmap ring and are valid only until that callback returns. Any asynchronous consumer must copy into an owned bounded buffer before returning. Shutdown signals the worker, joins it, unmaps the ring and closes the socket.
@@ -64,7 +64,7 @@ These parsers are not yet connected to the C++ engine through an FFI. The curren
 ## Next engineering increments
 
 1. Complete and test Linux capture statistics, packet-ring overflow visibility, shutdown races and malformed ring metadata handling.
-2. Implement Windows capture behind a separately packaged and legally reviewed NDISAPI/WinpkFilter dependency; never silently install its driver.
+2. Compile and test the optional Windows NDISAPI adapter against a pinned SDK/import library and a supported WinpkFilter driver on Windows 11; never silently install its driver.
 3. Add C++ IP fragment handling and a bounded TCP flow table/reassembler with explicit overlap, retransmission, gap, timeout and eviction policies.
 4. Connect Rust parsers to the engine through a reviewed stable C ABI or static-library boundary, with explicit buffer lifetime and size contracts.
 5. Complete DNS response/resource-record decoding, TLS handshake fragmentation and HTTP message/body framing.
