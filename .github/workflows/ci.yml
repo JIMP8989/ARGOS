@@ -23,6 +23,25 @@ jobs:
         run: cmake --build build --config Release --parallel
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
+  orchestrator:
+    name: Bash orchestrator (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Validate Bash syntax
+        run: bash -n argos.sh
+      - name: Run complete orchestrator test suite
+        run: ./argos.sh test
+      - name: Verify native ABI command
+        run: ./argos.sh run self-test
   rust:
     name: Rust
     runs-on: ubuntu-latest
