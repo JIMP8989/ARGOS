@@ -219,7 +219,7 @@ Examples:
   ./argos.sh run self-test
   ./argos.sh dev self-test
   ./argos.sh release
-Not implemented: live packet capture, general capture CLI, benchmarks,
+Platform limits: Linux live capture is implemented but not hardware-accepted; Windows NDISAPI is unverified; macOS uses the unsupported stub. Not implemented: TCP reassembly, Flow Manager, benchmarks,
 packet decoding, TCP reassembly, flow tracking and protocol analyzers.
 HELP
 }
