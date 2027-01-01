@@ -82,7 +82,7 @@ function Invoke-Doctor {
  }
  $lib=Native-Library
  if($lib){Ok "Native library: $lib"}else{Warn 'Native library not built'}
- if($IsLinux){Ok 'Linux AF_PACKET/TPACKET_V3 backend is compiled when building on Linux.'}elseif($IsWindows){Warn 'Windows backend is opt-in: configure ARGOS_WITH_NDISAPI and provide the NDISAPI SDK/import library.'}else{Warn 'macOS uses the unsupported capture adapter.'}
+ if($IsLinux){Ok 'Linux AF_PACKET/TPACKET_V3 backend is compiled when building on Linux.'}elseif($IsWindows){Warn 'Windows backend is opt-in: configure ARGOS_WITH_NDISAPI and provide the NDISAPI headers and .lib library.'}else{Warn 'macOS uses the unsupported capture adapter.'}
  if(@($c|Where-Object{-not $_.Found}).Count){Warn 'Environment is not ready for a complete build.'}
 }
 function Invoke-Build {
@@ -158,7 +158,7 @@ ARGOS v2 PowerShell orchestrator
   build    Build C/C++, Rust and .NET using actual repository paths
   test     Build and run native, Rust and .NET/native integration tests
   run      Run control-plane command: self-test, doctor, interfaces, capture
-  dev      Build and run ABI test
+  dev      Build and run (defaults to self-test)
   release  Test and stage .NET app plus native shared library
   clean    Remove generated build artifacts
   help     Show this help
@@ -168,8 +168,10 @@ Examples:
   .\argos.ps1 build
   .\argos.ps1 test
   .\argos.ps1 run -- self-test
+  .\argos.ps1 run -- interfaces
+  .\argos.ps1 run -- capture --interface eth0 --seconds 30
 
-Not implemented: live capture, general CLI commands, benchmarks.
+Live capture requires a supported platform backend and privileges. TCP reassembly and benchmarks are not implemented.
 '@ | Write-Host
 }
 try {
