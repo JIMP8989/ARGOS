@@ -40,6 +40,7 @@ extern "C" {
 #define ARGOS_LINK_ETHERNET 1u
 #define ARGOS_TRANSPORT_TCP 6u
 #define ARGOS_TRANSPORT_UDP 17u
+#define ARGOS_CAPTURE_STATS_KERNEL_DROPS_UNAVAILABLE 0x00000001u
 
 typedef struct argos_engine argos_engine;
 typedef struct argos_capture argos_capture;
@@ -69,6 +70,29 @@ typedef struct argos_engine_info {
   char build_id[64];
 } argos_engine_info;
 
+typedef struct argos_engine_stats {
+  uint32_t struct_size;
+  uint32_t reserved;
+  uint64_t packets_processed;
+  uint64_t bytes_processed;
+  uint64_t packets_parsed;
+  uint64_t malformed_packets;
+  uint64_t truncated_packets;
+  uint64_t unsupported_packets;
+  uint64_t tcp_packets;
+  uint64_t udp_packets;
+} argos_engine_stats;
+
+typedef struct argos_capture_stats {
+  uint32_t struct_size;
+  uint32_t flags;
+  uint64_t packets_delivered;
+  uint64_t bytes_delivered;
+  uint64_t kernel_packets;
+  uint64_t kernel_drops;
+  uint64_t queue_freezes;
+} argos_capture_stats;
+
 /* All offsets are relative to the beginning of the captured link-layer frame. */
 typedef struct argos_packet_info {
   uint32_t struct_size;
@@ -92,11 +116,16 @@ ARGOS_API uint32_t ARGOS_CALL argos_abi_version(void);
 ARGOS_API int32_t ARGOS_CALL argos_engine_create(const argos_engine_config* config, argos_engine** out_engine);
 ARGOS_API void ARGOS_CALL argos_engine_destroy(argos_engine* engine);
 ARGOS_API int32_t ARGOS_CALL argos_engine_get_info(argos_engine* engine, argos_engine_info* out_info);
-/* Linux uses AF_PACKET/TPACKET_V3. Other platforms return UNSUPPORTED until their adapter is implemented. */
+ARGOS_API int32_t ARGOS_CALL argos_engine_get_stats(argos_engine* engine, argos_engine_stats* out_stats);
+/* Linux uses AF_PACKET/TPACKET_V3. Windows NDISAPI is opt-in; other builds may return UNSUPPORTED. */
 ARGOS_API int32_t ARGOS_CALL argos_capture_open(const char* interface_name);
 ARGOS_API int32_t ARGOS_CALL argos_capture_start(
     const char* interface_name, const argos_capture_config* config,
     argos_packet_callback callback, void* user_data, argos_capture** out_capture);
+ARGOS_API int32_t ARGOS_CALL argos_capture_start_engine(
+    const char* interface_name, const argos_capture_config* config,
+    argos_engine* engine, argos_capture** out_capture);
+ARGOS_API int32_t ARGOS_CALL argos_capture_get_stats(argos_capture* capture, argos_capture_stats* out_stats);
 ARGOS_API void ARGOS_CALL argos_capture_stop(argos_capture* capture);
 ARGOS_API int32_t ARGOS_CALL argos_engine_process_packet(
     argos_engine* engine,
