@@ -50,6 +50,51 @@ void test_bounds_and_ownership() {
     CHECK(pool.total_exhausted() == 1);
 }
 
+// Dos hilos no pueden liberar dos veces la misma lease: el mutex serializa
+// la validación y solo una copia del handle puede cambiar allocated_[index].
+void test_concurrent_duplicate_release() {
+    constexpr std::size_t thread_count = 8;
+    argos::memory::BufferPool pool(64, 1);
+    const auto lease = pool.acquire();
+    CHECK(static_cast<bool>(lease));
+    std::array<std::thread, thread_count> workers;
+    for (auto& worker : workers) {
+        worker = std::thread([&pool, lease] { pool.release(lease); });
+    }
+    for (auto& worker : workers) worker.join();
+
+    CHECK(pool.in_use() == 0);
+    CHECK(pool.invalid_releases() == thread_count - 1);
+
+    // El slot se puede volver a adquirir, pero con una generación distinta.
+    const auto next = pool.acquire();
+    CHECK(static_cast<bool>(next));
+    CHECK(next.index == lease.index);
+    CHECK(next.generation != lease.generation);
+    pool.release(next);
+}
+
+// Un handle de otro pool no puede liberar memoria ajena aunque su índice y
+// generación coincidan: también se valida la dirección exacta de la arena.
+void test_foreign_pool_handle_is_rejected() {
+    argos::memory::BufferPool owner(64, 1);
+    argos::memory::BufferPool other(64, 1);
+    const auto owned = owner.acquire();
+    const auto foreign = other.acquire();
+    CHECK(owned && foreign);
+    CHECK(owned.index == foreign.index);
+    CHECK(owned.generation == foreign.generation);
+
+    owner.release(foreign);
+    CHECK(owner.in_use() == 1);
+    CHECK(owner.invalid_releases() == 1);
+
+    owner.release(owned);
+    other.release(foreign);
+    CHECK(owner.in_use() == 0);
+    CHECK(other.in_use() == 0);
+}
+
 void test_concurrent_reuse() {
     constexpr std::size_t thread_count = 8;
     constexpr std::size_t iterations = 50000;
@@ -82,5 +127,7 @@ void test_concurrent_reuse() {
 int main() {
     test_bounds_and_ownership();
     test_concurrent_reuse();
+    test_concurrent_duplicate_release();
+    test_foreign_pool_handle_is_rejected();
     return 0;
 }

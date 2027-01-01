@@ -2,6 +2,8 @@ cmake_minimum_required(VERSION 3.21)
 project(ARGOS VERSION 2.0.0 LANGUAGES C CXX)
 
 option(ARGOS_BUILD_TESTS "Build native tests" ON)
+option(ARGOS_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(ARGOS_THREAD_SANITIZER "Enable ThreadSanitizer (separate from ASan/UBSan)" OFF)
 option(ARGOS_WITH_NDISAPI "Enable the optional Windows NDISAPI/WinpkFilter capture adapter" OFF)
 set(ARGOS_NDISAPI_INCLUDE_DIR "" CACHE PATH "Directory containing the NDISAPI Common.h header")
 set(ARGOS_NDISAPI_LIBRARY "" CACHE FILEPATH "Path to the NDISAPI import/static library")
@@ -12,6 +14,30 @@ set(CMAKE_C_EXTENSIONS OFF)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Sanitizers are opt-in because they change runtime/link requirements. ASan and
+# UBSan can be combined; TSan must be built separately and is not combined with
+# AddressSanitizer. The option is applied to native engine and native tests.
+if(ARGOS_SANITIZERS AND ARGOS_THREAD_SANITIZER)
+  message(FATAL_ERROR "ARGOS_SANITIZERS and ARGOS_THREAD_SANITIZER are mutually exclusive")
+endif()
+if(ARGOS_SANITIZERS OR ARGOS_THREAD_SANITIZER)
+  if(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    message(FATAL_ERROR "ARGOS sanitizers currently require GCC or Clang")
+  endif()
+endif()
+function(argos_enable_sanitizers target)
+  if(ARGOS_SANITIZERS)
+    target_compile_options(${target} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(${target} PRIVATE -fsanitize=address,undefined)
+  elseif(ARGOS_THREAD_SANITIZER)
+    if(WIN32)
+      message(FATAL_ERROR "ThreadSanitizer is not configured for Windows in this project")
+    endif()
+    target_compile_options(${target} PRIVATE -fsanitize=thread -fno-omit-frame-pointer)
+    target_link_options(${target} PRIVATE -fsanitize=thread)
+  endif()
+endfunction()
 
 find_program(ARGOS_CARGO_EXECUTABLE cargo REQUIRED)
 find_package(Threads REQUIRED)
@@ -81,12 +107,15 @@ else()
   target_compile_options(argos_engine PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endif()
 
+argos_enable_sanitizers(argos_engine)
+
 if(ARGOS_BUILD_TESTS)
   enable_testing()
 
   add_executable(argos_native_tests tests/native/test_engine.cpp)
   target_link_libraries(argos_native_tests PRIVATE argos_engine)
   add_test(NAME argos_native_tests COMMAND argos_native_tests)
+  argos_enable_sanitizers(argos_native_tests)
 
   add_executable(argos_buffer_pool_tests
     tests/native/test_buffer_pool.cpp
@@ -95,6 +124,7 @@ if(ARGOS_BUILD_TESTS)
   target_include_directories(argos_buffer_pool_tests PRIVATE src/core)
   target_link_libraries(argos_buffer_pool_tests PRIVATE Threads::Threads)
   add_test(NAME argos_buffer_pool_tests COMMAND argos_buffer_pool_tests)
+  argos_enable_sanitizers(argos_buffer_pool_tests)
 
   add_executable(argos_checksum_tests
     tests/native/test_checksum.cpp
@@ -102,6 +132,7 @@ if(ARGOS_BUILD_TESTS)
   )
   target_include_directories(argos_checksum_tests PRIVATE src/core)
   add_test(NAME argos_checksum_tests COMMAND argos_checksum_tests)
+  argos_enable_sanitizers(argos_checksum_tests)
 
   add_executable(argos_icmp_tests
     tests/native/test_icmp.cpp
@@ -109,4 +140,5 @@ if(ARGOS_BUILD_TESTS)
   )
   target_include_directories(argos_icmp_tests PRIVATE src/core)
   add_test(NAME argos_icmp_tests COMMAND argos_icmp_tests)
+  argos_enable_sanitizers(argos_icmp_tests)
 endif()
