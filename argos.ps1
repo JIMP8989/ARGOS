@@ -118,7 +118,7 @@ function Invoke-Run {
  $lib=Native-Library
  if(-not $lib){Invoke-Build; $lib=Native-Library}
  Set-NativePath $lib
- Invoke-Checked dotnet @('run','--project',$Dotnet,'--configuration',$Config,'--no-build','--') + $ExtraArgs
+ Invoke-Checked dotnet (@('run','--project',$Dotnet,'--configuration',$Config,'--no-build','--') + $ExtraArgs)
 }
 function Invoke-Clean {
  foreach($p in @('build','dist','rust/target','dotnet/Argos.Control/bin','dotnet/Argos.Control/obj')){
