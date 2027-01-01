@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# ARGOS local verification runner (Linux/macOS). Does not install toolchains.
+set -u
+ROOT="$(cd "$(dirname "$BASH_SOURCE")/.." && pwd)"
+LOG_DIR="${ARGOS_VERIFY_LOG_DIR:-$ROOT/artifacts/verification/$(date -u +%Y%m%d-%H%M%S)}"
+mkdir -p "$LOG_DIR";SUMMARY="$LOG_DIR/summary.tsv"
+printf 'step\tstatus\texit_code\tstarted_utc\tfinished_utc\tlog\tlast_line\n' > "$SUMMARY";FAILED=0
+run(){ local name="$1";shift;local log="$LOG_DIR/$name.log" start end rc status last;start="$(date -u +%Y-%m-%dT%H:%M:%SZ)";echo "=== STEP START: $name ===";(cd "$ROOT"&&"$@") 2>&1|tee "$log";rc=${PIPESTATUS[0]};end="$(date -u +%Y-%m-%dT%H:%M:%SZ)";if [[ $rc == 0 ]];then status=PASS;else status=FAIL;FAILED=1;fi;last="$(tail -n1 "$log" 2>/dev/null|tr '\t\r\n' '   ')";printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$status" "$rc" "$start" "$end" "$log" "$last">>"$SUMMARY";echo "=== STEP END: $name [$status; exit=$rc] ===";}
+run_dir(){ local name="$1" dir="$2";shift 2;local log="$LOG_DIR/$name.log" start end rc status last;start="$(date -u +%Y-%m-%dT%H:%M:%SZ)";echo "=== STEP START: $name ===";(cd "$dir"&&"$@") 2>&1|tee "$log";rc=${PIPESTATUS[0]};end="$(date -u +%Y-%m-%dT%H:%M:%SZ)";if [[ $rc == 0 ]];then status=PASS;else status=FAIL;FAILED=1;fi;last="$(tail -n1 "$log" 2>/dev/null|tr '\t\r\n' '   ')";printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$status" "$rc" "$start" "$end" "$log" "$last">>"$SUMMARY";echo "=== STEP END: $name [$status; exit=$rc] ===";}
+blocked(){ local n="$1" t="$2" now;now="$(date -u +%Y-%m-%dT%H:%M:%SZ)";echo "$n NOT RUN: executable missing: $t"|tee "$LOG_DIR/$n.log";printf '%s\tBLOCKED\t127\t%s\t%s\t%s\t%s\n' "$n" "$now" "$now" "$LOG_DIR/$n.log" "executable missing: $t">>"$SUMMARY";FAILED=1;}
+echo "ARGOS_LOCAL_VERIFY_BEGIN root=$ROOT log_dir=$LOG_DIR";echo "OS=$(uname -a)"
+for t in cmake ctest cargo dotnet node npm git;do if command -v "$t">/dev/null 2>&1;then echo "TOOL $t=$($t --version 2>&1|head -n1)";else echo "TOOL $t=NOT_FOUND";fi;done
+if command -v cmake>/dev/null 2>&1;then run native_configure_and_build bash -lc 'cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DARGOS_BUILD_TESTS=ON && cmake --build build --config Release --parallel';else blocked native_configure_and_build cmake;fi
+if command -v ctest>/dev/null 2>&1;then run native_ctest ctest --test-dir build --output-on-failure;else blocked native_ctest ctest;fi
+if command -v cargo>/dev/null 2>&1;then run rust_cargo_test cargo test --manifest-path rust/Cargo.toml;else blocked rust_cargo_test cargo;fi
+if command -v dotnet>/dev/null 2>&1;then run dotnet_build dotnet build dotnet/Argos.Control/Argos.Control.csproj --configuration Release;if [[ -f "$ROOT/dotnet/Argos.Control.Tests/Argos.Control.Tests.csproj" ]];then run dotnet_contract_tests dotnet run --project dotnet/Argos.Control.Tests/Argos.Control.Tests.csproj --configuration Release;fi;else blocked dotnet_build dotnet;if [[ -f "$ROOT/dotnet/Argos.Control.Tests/Argos.Control.Tests.csproj" ]];then blocked dotnet_contract_tests dotnet;fi;fi
+STUDIO="$ROOT/argos-studio";if [[ -d "$STUDIO" ]];then if ! command -v npm>/dev/null 2>&1;then blocked studio_dependency_install npm;blocked studio_production_build npm;elif [[ -f "$STUDIO/package-lock.json" ]];then run_dir studio_dependency_install "$STUDIO" npm ci --no-audit --no-fund;run_dir studio_production_build "$STUDIO" npm run build;else run_dir studio_dependency_install "$STUDIO" npm install --no-audit --no-fund;run_dir studio_production_build "$STUDIO" npm run build;fi;fi
+echo "ARGOS_LOCAL_VERIFY_SUMMARY=$SUMMARY";awk -F '\t' 'NR>1{printf "RESULT %s %s exit=%s\n",$1,$2,$3}' "$SUMMARY";exit "$FAILED"
