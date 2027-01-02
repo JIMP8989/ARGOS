@@ -1,7 +1,7 @@
 # ARGOS — plan local y beta para HP OMEN
 
-**Corte:** 2027-01-02 · **SHA main:** `ec2e90b5add3fc5b2f930657bfe818f800a92bfd`  
-**CI post-merge:** [run #267](https://github.com/JIMP8989/ARGOS/actions/runs/53248337825) — SUCCESS, 8/8 jobs sobre el SHA indicado.
+**Corte:** 2027-01-02 · **SHA main:** `2764c81d2503c924750b7007c904cf7f410b42ef`  
+**CI post-merge:** [run #271](https://github.com/JIMP8989/ARGOS/actions/runs/53249799096) — SUCCESS, 8/8 jobs sobre el SHA indicado. CAP-001/002 están implementados en source/CI; validación física de captura/ring sigue NOT RUN.
 **Equipo:** HP OMEN 15-ce018dx, i7-7700HQ AVX2, 16 GB RAM, GTX 1050 4 GB, Windows 11 x64.  
 **Ejecución:** NOT RUN. Este documento no afirma que el equipo ya haya sido probado.
 
@@ -53,7 +53,7 @@ pwsh -NoProfile -File .\argos.ps1 test
 ```
 El primer script genera logs y `summary.json` en `artifacts/verification/<timestamp>/`. Ejecutar también el segundo: verify-local no ejecuta por sí solo toda la suite del orquestador PowerShell ni sustituye el smoke ABI de `argos.ps1 test`.
 
-Esperado (por comprobar): CMake configure/build, cinco targets CTest, Cargo tests, .NET build/contract, .NET native self-test, Studio npm ci/build y PowerShell orchestrator tests. Revisar cada paso, no solo el exit code global.
+Esperado (por comprobar): CMake configure/build, seis targets CTest comunes y un target TPACKET_V3 adicional en Linux, Cargo tests, .NET build/contract, .NET native self-test, Studio npm ci/build y PowerShell orchestrator tests. Revisar cada paso, no solo el exit code global.
 
 ## 6. L3 — runtime/ABI
 ```powershell
@@ -117,7 +117,7 @@ Guardar SHA/branch, UTC, OS build/kernel, CPU/RAM/NIC/driver (sin MAC), toolchai
 |---|---|---|
 | L0 inventario | OS/hardware/toolchains/volúmenes | NOT RUN |
 | L1 doctor | tools/MSVC/.NET 8 | NOT RUN |
-| L2 build/CTest | logs + 5 targets | NOT RUN |
+| L2 build/CTest | logs + 6 targets comunes + 1 Linux-only | NOT RUN |
 | L2 Rust | cargo test | NOT RUN |
 | L2 .NET | build/contract/native self-test | NOT RUN |
 | L2 Studio | npm ci/typecheck/build | NOT RUN |

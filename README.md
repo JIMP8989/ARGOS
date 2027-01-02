@@ -8,7 +8,7 @@
 
 | Subsystem | Current implementation | Acceptance boundary |
 |---|---|---|
-| Linux capture | C11 AF_PACKET/TPACKET_V3, direction flags INCOMING/OUTGOING/BOTH, PACKET_IGNORE_OUTGOING with cBPF fallback | Source and CI tests exist; physical Linux NIC behavior, loss and shutdown stress are NOT VERIFIED |
+| Linux capture | C11 AF_PACKET/TPACKET_V3, INCOMING/OUTGOING/BOTH, PACKET_IGNORE_OUTGOING + cBPF fallback, malformed-block accounting | CAP-001/002 source and CI implemented; physical Linux NIC/ring fault injection and shutdown stress NOT VERIFIED |
 | Windows capture | Optional C11 NDISAPI adapter | Requires external SDK/import library and separately installed WinpkFilter driver; not validated on a supported Windows host |
 | macOS capture | Unsupported stub | Build/orchestration platform only |
 | Decoder | C++20 Ethernet II, up to two VLAN tags, IPv4, bounded IPv6 extension chain, TCP/UDP metadata | No IP or TCP reassembly in the engine path |
@@ -109,4 +109,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [architecture](docs/ARCHITECTURE.md), [d
 
 ## Current status — 2027-01-02
 
-Current canonical evidence: [main commit](https://github.com/JIMP8989/ARGOS/commit/ec2e90b5add3fc5b2f930657bfe818f800a92bfd), [post-merge CI run #267](https://github.com/JIMP8989/ARGOS/actions/runs/53248337825) completed 8/8 PASS. PR #19 implements source/CI direction filtering; physical capture remains NOT VERIFIED. This is CI evidence only, not product acceptance. Provisional weighted functional progress remains 28%; see [CURRENT_STATUS_AND_PROGRESS.md](docs/CURRENT_STATUS_AND_PROGRESS.md). Local HP OMEN validation is NOT RUN; beta is NOT READY. The executable local checklist is [LOCAL_BETA_VALIDATION_PLAN.md](docs/LOCAL_BETA_VALIDATION_PLAN.md).
+Current canonical evidence: [main commit](https://github.com/JIMP8989/ARGOS/commit/2764c81d2503c924750b7007c904cf7f410b42ef), [post-merge CI run #271](https://github.com/JIMP8989/ARGOS/actions/runs/53249799096) completed 8/8 PASS. PR #19 CAP-001 and PR #21 CAP-002 are implemented in source/CI; physical Linux capture and ring fault injection remain NOT VERIFIED. This is CI evidence only, not product acceptance. Provisional weighted functional progress remains 28%; see [CURRENT_STATUS_AND_PROGRESS.md](docs/CURRENT_STATUS_AND_PROGRESS.md) and [current implementation addendum](docs/IMPLEMENTATION_CATALOG_CURRENT_ADDENDUM.md). Local HP OMEN validation is NOT RUN; beta is NOT READY.
