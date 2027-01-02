@@ -1,13 +1,14 @@
 # ARGOS — estado vigente, avance ponderado y veredicto beta
 
-**Corte:** 2027-01-02 UTC. **main:** `9b5f37abaca27f271d8e00cabd2d740710052e3a`. **CI:** [run #253](https://github.com/JIMP8989/ARGOS/actions/runs/53243844999), completed/success, 8/8 jobs. El source audit corresponde al árbol de código en el commit padre `46ee3329dbaddca42f82856953c2afed36640238`; el commit actual es documental.
+**Corte:** 2027-01-02 UTC. **main:** `32cf96b06130cba5fa2470f99263df334c7e5cac`. **CI post-merge:** [run #255](https://github.com/JIMP8989/ARGOS/actions/runs/53245256911), completed/success, 8/8 jobs sobre ese SHA. El source audit corresponde al árbol de código en el commit padre `46ee3329dbaddca42f82856953c2afed36640238`; los commits posteriores referenciados aquí son documentales.
 
 > **FUNDACIÓN DE INGENIERÍA PARCIALMENTE VERIFICADA. PRODUCTO INTEGRAL: NO-GO. BETA: NOT READY / NOT ACCEPTED.**
 
 ## 1. Qué está realmente verificado
 
-- PR #13 y #14 integrados en main.
-- CI push a main #253: ocho jobs PASS.
+- PR #13, #14 y #15 integrados en main.
+- CI push post-merge a main #255: ocho jobs PASS sobre `32cf96b06130cba5fa2470f99263df334c7e5cac`.
+- PR #16 permanece OPEN y no fusionado; su run #256 completó 8/8 PASS, pero sus cambios no se consideran integrados ni CAP-001/002 resueltos.
 - Native Ubuntu/Windows build + CTest; Windows usa backend stub, no NDISAPI.
 - Rust tests, .NET build/contract test, Bash/PowerShell orchestrators, Studio dependency install/typecheck/build.
 - CMake contiene cinco ejecutables CTest: engine, BufferPool, checksum, IP reassembly e ICMP.
@@ -116,8 +117,9 @@ Beta privada: pipeline captura→decoder→IP→TCP→L7→eventos→API→Studi
 Beta pública: además soporte publicado, instalador, SBOM, firma/provenance, privacidad/retención, uninstall/rollback y soporte.
 
 ## 8. Evidencia y documentos
-- [main commit](https://github.com/JIMP8989/ARGOS/commit/9b5f37abaca27f271d8e00cabd2d740710052e3a)
-- [CI #253](https://github.com/JIMP8989/ARGOS/actions/runs/53243844999)
+- [main commit](https://github.com/JIMP8989/ARGOS/commit/32cf96b06130cba5fa2470f99263df334c7e5cac)
+- [CI post-merge #255](https://github.com/JIMP8989/ARGOS/actions/runs/53245256911)
+- [PR #16 / CI #256](https://github.com/JIMP8989/ARGOS/pull/16) — OPEN, no integrado
 - [PR #13](https://github.com/JIMP8989/ARGOS/pull/13), [PR #14](https://github.com/JIMP8989/ARGOS/pull/14)
 - [Ruleset Protect main](https://github.com/JIMP8989/ARGOS/rules/31068232)
 - [Plan local/beta](LOCAL_BETA_VALIDATION_PLAN.md)
