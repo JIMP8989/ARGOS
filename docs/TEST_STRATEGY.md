@@ -59,7 +59,7 @@ References:
 
 ## 5. CI evidence snapshot
 
-GitHub API audit on 2027-01-02 reported post-merge run #267 completed/success with eight required jobs on `ec2e90b5add3fc5b2f930657bfe818f800a92bfd`: Rust, .NET control plane, Bash Ubuntu, Native Ubuntu, Bash macOS, Native Windows, Studio React/TypeScript and PowerShell Windows.
+GitHub API audit on 2027-01-02 reported post-merge run #271 completed/success with eight required jobs on `2764c81d2503c924750b7007c904cf7f410b42ef`: Rust, .NET control plane, Bash Ubuntu, Native Ubuntu, Bash macOS, Native Windows, Studio React/TypeScript and PowerShell Windows.
 
 This is PASS for those configured jobs only. It does not prove:
 - real Linux/Windows NIC capture;
@@ -102,6 +102,6 @@ A phase is not accepted until tests cover its producer and real consumer, failur
 
 ## Current main CI and local evidence — 2027-01-02
 
-[Run #267](https://github.com/JIMP8989/ARGOS/actions/runs/53248337825) completed/success with eight jobs: Native Ubuntu, Native Windows, Rust, .NET, Bash Ubuntu, Bash macOS, PowerShell Windows and Studio. Native Windows builds stub, not NDISAPI. Studio runs install/typecheck/build, not live E2E. No job is a physical HP OMEN capture test.
+[Run #271](https://github.com/JIMP8989/ARGOS/actions/runs/53249799096) completed/success with eight jobs: Native Ubuntu, Native Windows, Rust, .NET, Bash Ubuntu, Bash macOS, PowerShell Windows and Studio. Native Windows builds stub, not NDISAPI. Studio runs install/typecheck/build, not live E2E. No job is a physical HP OMEN capture test.
 
 `scripts/verify-local.ps1` runs native configure/build, CTest, Cargo, .NET build/contract and Studio dependency/build with per-step logs. Also run `pwsh ./argos.ps1 test` for orchestrator tests and native ABI self-test. See [local/beta plan](LOCAL_BETA_VALIDATION_PLAN.md).
