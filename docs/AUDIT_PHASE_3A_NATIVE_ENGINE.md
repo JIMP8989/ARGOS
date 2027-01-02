@@ -45,7 +45,7 @@ La configuración del Ruleset Protect main fue consultada previamente y el núme
 |---|---|---|---|
 | ABI C | include/argos/argos_abi.h: ABI 2.0, estructuras versionadas, engine/capture API y contrato de lifecycle | tests/native/test_engine.cpp; smoke ABI desde orquestadores | IMPLEMENTED; CI PASS para los jobs configurados; compatibilidad externa/ABI histórica no probada |
 | Decoder Ethernet/IP/TCP/UDP | src/core/argos_engine.cpp: Ethernet, hasta dos etiquetas VLAN, IPv4, IPv6 con límite de extensiones, metadatos TCP/UDP | tests/native/test_engine.cpp | IMPLEMENTED parcial; faltan integración de fragmentación y validación exhaustiva |
-| Linux capture | src/capture/argos_capture_linux.c: AF_PACKET, TPACKET_V3, mmap ring, worker y estadísticas | No hay test dedicado de captura Linux en tests/native | IMPLEMENTED; ejecución física NOT VERIFIED |
+| Linux capture | src/capture/argos_capture_linux.c: AF_PACKET, TPACKET_V3, direction filter, mmap ring, worker y estadísticas | tests/native/test_tpacket3.cpp (Linux) y test_capture_config.cpp (cross-platform) | IMPLEMENTED; ejecución física NOT VERIFIED |
 | Windows capture | src/capture/argos_capture_windows.c, habilitación opcional ARGOS_WITH_NDISAPI | No hay test dedicado del driver/adaptador | PARTIAL / NOT VERIFIED; CI Windows usa stub por configuración por defecto |
 | macOS capture | src/core/argos_capture_stub.c | Sin test de backend real | UNSUPPORTED |
 | BufferPool | src/core/argos_buffer_pool.cpp/.h: arena acotada, alineación, handles con generación, mutex | tests/native/test_buffer_pool.cpp | IMPLEMENTED como componente aislado; integración y sanitizers NOT RUN en esta auditoría |
@@ -59,7 +59,7 @@ La configuración del Ruleset Protect main fue consultada previamente y el núme
 | CI | .github/workflows/ci.yml: 8 jobs | Runs #250 y #251 | PASS 8/8 en ambos runs |
 | Fuzzing / benchmarks / release | No se localizó harness/corpus de fuzz, suite reproducible de benchmarks ni empaquetado final con SBOM/firma/provenance | No hay evidencia de ejecución | NOT IMPLEMENTED / NOT RUN |
 
-**Inventario CTest:** CMake registra cinco ejecutables: argos_native_tests, argos_buffer_pool_tests, argos_checksum_tests, argos_ip_reassembly_tests y argos_icmp_tests. El job Native configura, compila y ejecuta CTest en Ubuntu y Windows; el job Windows compila el backend stub, no NDISAPI. Los orquestadores Bash ejecutan su propia suite y self-test; PowerShell ejecuta su suite y comando interfaces.
+**Inventario CTest actualizado:** seis ejecutables comunes: argos_native_tests, argos_buffer_pool_tests, argos_checksum_tests, argos_ip_reassembly_tests, argos_icmp_tests y argos_capture_config_tests; Linux añade argos_tpacket3_tests (siete total). El job Native configura, compila y ejecuta CTest en Ubuntu y Windows; el job Windows compila el backend stub, no NDISAPI. Los orquestadores Bash ejecutan su propia suite y self-test; PowerShell ejecuta su suite y comando interfaces.
 
 ---
 
@@ -297,4 +297,4 @@ This PR implements the direction-filter configuration and Linux behavior separat
 - Windows rejects explicit direction flags as UNSUPPORTED until equivalent behavior exists.
 - Unit tests cover INCOMING/OUTGOING/BOTH parsing, legacy/intermediate struct sizes, unsupported-option fallback policy and fatal non-ENOPROTOOPT errors. CMake adds the cross-platform `argos_capture_config_tests` target.
 
-**CI evidence:** PR #19 run #265 (ID 53247966566) completed 8/8 PASS. The new CTest target passed 6/6 on Windows/macOS runners and 7/7 on Ubuntu (including the Linux-only TPACKET test). **Evidence boundary:** this is source/build/unit evidence, not physical Linux capture. CAP-001 remains NOT ACCEPTED until a Linux host/NIC run verifies packet direction and degraded-mode reporting. This addendum does not close CAP-002 or lifecycle work.
+**Merge and CI evidence:** PR #19 is MERGED. PR run #266 (ID 53248148362) and post-merge main run #267 (ID 53248337825) completed 8/8 PASS. The capture-config CTest passed on all runners; CTest totals are 6/6 on Windows/macOS and 7/7 on Ubuntu (including Linux-only TPACKET tests). **Evidence boundary:** source/build/unit evidence only, not physical Linux capture. CAP-001 remains NOT ACCEPTED until a Linux host/NIC run verifies packet direction and degraded-mode reporting. CAP-002 TPACKET metadata edge cases and CAP-003 lifecycle work remain open.

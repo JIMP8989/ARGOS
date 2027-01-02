@@ -8,7 +8,7 @@
 
 | Subsystem | Current implementation | Acceptance boundary |
 |---|---|---|
-| Linux capture | C11 AF_PACKET, TPACKET_V3, PACKET_RX_RING, mmap and poll | Backend source exists; real NIC loss/throughput and shutdown stress are not accepted |
+| Linux capture | C11 AF_PACKET/TPACKET_V3, direction flags INCOMING/OUTGOING/BOTH, PACKET_IGNORE_OUTGOING with cBPF fallback | Source and CI tests exist; physical Linux NIC behavior, loss and shutdown stress are NOT VERIFIED |
 | Windows capture | Optional C11 NDISAPI adapter | Requires external SDK/import library and separately installed WinpkFilter driver; not validated on a supported Windows host |
 | macOS capture | Unsupported stub | Build/orchestration platform only |
 | Decoder | C++20 Ethernet II, up to two VLAN tags, IPv4, bounded IPv6 extension chain, TCP/UDP metadata | No IP or TCP reassembly in the engine path |
@@ -109,4 +109,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [architecture](docs/ARCHITECTURE.md), [d
 
 ## Current status — 2027-01-02
 
-Current canonical evidence: [main commit](https://github.com/JIMP8989/ARGOS/commit/9b5f37abaca27f271d8e00cabd2d740710052e3a), [CI run #253](https://github.com/JIMP8989/ARGOS/actions/runs/53243844999) completed 8/8 PASS. This is CI evidence only, not physical capture or product acceptance. Provisional weighted functional progress is 28%; see [CURRENT_STATUS_AND_PROGRESS.md](docs/CURRENT_STATUS_AND_PROGRESS.md). Local HP OMEN validation is NOT RUN; beta is NOT READY. The executable local checklist is [LOCAL_BETA_VALIDATION_PLAN.md](docs/LOCAL_BETA_VALIDATION_PLAN.md).
+Current canonical evidence: [main commit](https://github.com/JIMP8989/ARGOS/commit/ec2e90b5add3fc5b2f930657bfe818f800a92bfd), [post-merge CI run #267](https://github.com/JIMP8989/ARGOS/actions/runs/53248337825) completed 8/8 PASS. PR #19 implements source/CI direction filtering; physical capture remains NOT VERIFIED. This is CI evidence only, not product acceptance. Provisional weighted functional progress remains 28%; see [CURRENT_STATUS_AND_PROGRESS.md](docs/CURRENT_STATUS_AND_PROGRESS.md). Local HP OMEN validation is NOT RUN; beta is NOT READY. The executable local checklist is [LOCAL_BETA_VALIDATION_PLAN.md](docs/LOCAL_BETA_VALIDATION_PLAN.md).

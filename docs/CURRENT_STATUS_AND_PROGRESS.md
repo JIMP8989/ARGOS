@@ -1,27 +1,27 @@
 # ARGOS — estado vigente, avance ponderado y veredicto beta
 
-**Corte:** 2027-01-02 UTC. **main:** `41ed233b2b8c60cb9523c0e94288e6c28d906495`. **CI post-merge:** [run #260](https://github.com/JIMP8989/ARGOS/actions/runs/53246244635), completed/success, 8/8 jobs sobre ese SHA. La auditoría fuente inicial corresponde a `46ee3329dbaddca42f82856953c2afed36640238`; PR #16 incorporó cambios posteriores en captura Linux, cuya aceptación funcional sigue limitada.
+**Corte:** 2027-01-02 UTC. **main:** `ec2e90b5add3fc5b2f930657bfe818f800a92bfd`. **CI post-merge:** [run #267](https://github.com/JIMP8989/ARGOS/actions/runs/53248337825), completed/success, 8/8 jobs sobre ese SHA. PR #19 está integrado; dirección de captura implementada en código/CI, captura física NOT VERIFIED. La auditoría fuente inicial corresponde a `46ee3329dbaddca42f82856953c2afed36640238`.
 
 > **FUNDACIÓN DE INGENIERÍA PARCIALMENTE VERIFICADA. PRODUCTO INTEGRAL: NO-GO. BETA: NOT READY / NOT ACCEPTED.**
 
 ## 1. Qué está realmente verificado
 
-- PR #13, #14, #15, #16 y #17 integrados en main.
-- PR #17 documental: run #259 completó 8/8 PASS; merge commit `41ed233b2b8c60cb9523c0e94288e6c28d906495`.
-- CI post-merge #258: ocho jobs PASS sobre `41ed233b2b8c60cb9523c0e94288e6c28d906495`.
+- PR #13–#19 integrados en main.
+- PR #17 y #18 documentales: ambos fusionados; PR #18 cerró la reconciliación de SHA/CI previa a CAP-001.
+- CI post-merge #267: ocho jobs PASS sobre `ec2e90b5add3fc5b2f930657bfe818f800a92bfd`.
 - PR #16 fue fusionado; run #256 completó 8/8 PASS. Añadió validadores sintéticos TPACKET_V3 y un flag de diagnóstico para el filtro saliente.
-- PR #16 NO implementó modos INCOMING/OUTGOING/BOTH ni diferencia ENOPROTOOPT de otros errores; tampoco añadió contador/log de bloques malformados. CAP-001/002 no se declaran resueltos.
-- La matriz CAP-001/002 de este documento y el mapeo CAP-001/002 del plan v2 no coinciden; la trazabilidad debe reconciliarse antes de cerrar esos riesgos.
+- PR #19 implementa INCOMING/OUTGOING/BOTH y política ENOPROTOOPT con fallback cBPF; otros errores del option syscall fallan setup. CAP-001 está implementado en source/CI, pero NOT ACCEPTED hasta prueba física Linux/NIC.
+- CAP-002 TPACKET_V3 sigue parcial: PR #16 añade validadores y tests sintéticos, pero faltan contador/log de bloques malformados y fault injection de la ruta completa.
 - Native Ubuntu/Windows build + CTest; Windows usa backend stub, no NDISAPI.
 - Rust tests, .NET build/contract test, Bash/PowerShell orchestrators, Studio dependency install/typecheck/build.
-- CMake contiene cinco ejecutables CTest comunes y `argos_tpacket3_tests` adicional solo en Linux (6 en Linux, 5 en Windows/macOS).
+- CMake contiene seis ejecutables CTest comunes y `argos_tpacket3_tests` adicional solo en Linux (7 en Linux, 6 en Windows/macOS).
 - Build CI no acredita NIC real, driver, captura física, throughput ni pérdida cero.
 
 ## 2. Qué no está implementado o no está probado
 
 | Capacidad | Estado | Pendiente principal |
 |---|---|---|
-| Linux AF_PACKET/TPACKET_V3 | IMPLEMENTED / NOT ACCEPTED | Fault injection ring, syscalls, counters, stop/join, NIC física |
+| Linux AF_PACKET/TPACKET_V3 | IMPLEMENTED (dirección + validación metadata) / NOT ACCEPTED | Captura física Linux, fault injection, contador de bloques malformados, stop/join y stress |
 | Windows NDISAPI | PARTIAL / NOT VERIFIED | SDK, Common.h, .lib, WinpkFilter, Windows 11 real |
 | macOS capture | UNSUPPORTED | Backend no existe |
 | Decoder L2–L4 | PARTIAL | Más negativos; no llama IP reassembler |
@@ -66,8 +66,8 @@ No existe un backlog de producto formal con ponderaciones aprobadas. Se fija un 
 2. IP reassembler devuelve payload fragmentable, no cabecera IP reconstruida; adapter debe completar metadatos.
 3. No existe TCP stream reassembly ni Flow Manager.
 4. HTTP/DNS/TLS reciben payloads de paquetes individuales; segmentos partidos no se reconstruyen.
-5. Linux capture ahora registra el fallo de `PACKET_IGNORE_OUTGOING` en un flag, pero no distingue ENOPROTOOPT de otros errores ni ofrece modos direccionales; el comportamiento solicitado aún no está garantizado.
-6. PR #16 añade pruebas sintéticas de helpers TPACKET_V3, pero faltan pruebas de ruta de captura/fault injection, contador de bloques malformados, rollback de syscalls y stress de shutdown.
+5. PR #19 implementa INCOMING/OUTGOING/BOTH; ENOPROTOOPT activa fallback cBPF y, si falla, estado degradado observable. Otros errores del option syscall fallan setup.
+6. PR #16 añadió validadores TPACKET_V3 y tests sintéticos; siguen pendientes contador/log de bloques malformados, fault injection de ruta completa, rollback de syscalls y stress de shutdown.
 7. Windows NDISAPI no se compila en CI actual; el job Windows usa stub.
 8. .NET no tiene API/session host; Studio importa mock fixtures y solo consulta /health.
 9. No hay persistencia/exportación productiva, fuzz harness, benchmark suite ni release firmado.
@@ -79,9 +79,10 @@ Estos puntos separan brechas arquitectónicas verificadas por inspección de rie
 | ID | Prio | Trabajo | Exit criteria |
 |---|---|---|---|
 | QA-001 | P0 | Baseline local HP OMEN | Inventario, SHA, logs por paso |
-| CAP-001 | P0 | Hardening TPACKET_V3 | Fault injection offsets/lengths/syscalls |
-| CAP-002 | P0 | Lifecycle/stop/join/destroy | Stress concurrente + sanitizer |
-| CAP-003 | P0 | Drop counters | Kernel/ring/callback/decoder separados |
+| CAP-001 | P0 | Dirección de captura y exclusión outgoing | Modos INCOMING/OUTGOING/BOTH, fallback, estado observable y prueba física |
+| CAP-002 | P0 | Validación TPACKET_V3 | Offsets/longitudes, overflow, contador/log malformados y fault injection |
+| CAP-003 | P0 | Lifecycle/stop/join/destroy | Stress concurrente + sanitizer |
+| CAP-004 | P0 | Drop counters | Kernel/ring/callback/decoder separados |
 | IP-001 | P0 | Decoder→IP adapter | IPv4/IPv6 fragment E2E |
 | IP-002 | P0 | Expiry/leases | Release en éxito/error/cancelación/shutdown |
 | TCP-001 | P0 | Flow Manager | 5-tuple, generación, estado, límites |
@@ -120,10 +121,10 @@ Beta privada: pipeline captura→decoder→IP→TCP→L7→eventos→API→Studi
 Beta pública: además soporte publicado, instalador, SBOM, firma/provenance, privacidad/retención, uninstall/rollback y soporte.
 
 ## 8. Evidencia y documentos
-- [main commit](https://github.com/JIMP8989/ARGOS/commit/41ed233b2b8c60cb9523c0e94288e6c28d906495)
-- [CI post-merge #258](https://github.com/JIMP8989/ARGOS/actions/runs/53246244635)
-- [PR #16 / CI #256](https://github.com/JIMP8989/ARGOS/pull/16) — MERGED; CAP acceptance remains incomplete
-- [PR #17 / CI #259](https://github.com/JIMP8989/ARGOS/pull/17) — MERGED; documentation SHA follow-up tracked separately
+- [main commit](https://github.com/JIMP8989/ARGOS/commit/ec2e90b5add3fc5b2f930657bfe818f800a92bfd)
+- [CI post-merge #267](https://github.com/JIMP8989/ARGOS/actions/runs/53248337825)
+- [PR #16 / CI #256](https://github.com/JIMP8989/ARGOS/pull/16) — MERGED; TPACKET tests synthetic
+- [PR #19 CAP-001 / CI #266](https://github.com/JIMP8989/ARGOS/pull/19) — MERGED; physical capture NOT VERIFIED
 - [PR #13](https://github.com/JIMP8989/ARGOS/pull/13), [PR #14](https://github.com/JIMP8989/ARGOS/pull/14)
 - [Ruleset Protect main](https://github.com/JIMP8989/ARGOS/rules/31068232)
 - [Plan local/beta](LOCAL_BETA_VALIDATION_PLAN.md)
