@@ -110,6 +110,56 @@ bool test_rejects_malformed_and_bad_abi_sizes(argos_engine* engine) {
   return true;
 }
 
+
+bool test_vlan_depth_limit(argos_engine* engine) {
+  std::array<uint8_t, 26> frame{};
+  frame[12] = 0x81; frame[13] = 0x00;
+  frame[16] = 0x81; frame[17] = 0x00;
+  frame[20] = 0x81; frame[21] = 0x00;
+  frame[24] = 0x08; frame[25] = 0x00;
+  argos_packet_info info{}; info.struct_size = sizeof(info);
+  CHECK(argos_engine_process_packet(engine, frame.data(), frame.size(),
+                                    frame.size(), &info) == ARGOS_STATUS_LIMIT_EXCEEDED);
+  CHECK(info.vlan_count == 2);
+  return true;
+}
+
+bool test_ipv6_extension_chain_limit(argos_engine* engine) {
+  constexpr std::size_t extension_count = 9;
+  constexpr std::size_t payload_length = extension_count * 8 + 8;
+  std::vector<uint8_t> frame(14 + 40 + payload_length, 0);
+  frame[12] = 0x86; frame[13] = 0xDD;
+  frame[14] = 0x60;
+  frame[18] = static_cast<uint8_t>(payload_length >> 8);
+  frame[19] = static_cast<uint8_t>(payload_length);
+  frame[20] = 0; // Hop-by-Hop extension chain.
+  frame[21] = 64;
+  for (std::size_t i = 0; i < extension_count; ++i) {
+    const std::size_t offset = 54 + i * 8;
+    frame[offset] = (i + 1 == extension_count) ? ARGOS_TRANSPORT_UDP : 0;
+    frame[offset + 1] = 0; // Eight-byte extension header.
+  }
+  argos_packet_info info{}; info.struct_size = sizeof(info);
+  CHECK(argos_engine_process_packet(engine, frame.data(),
+                                    static_cast<uint32_t>(frame.size()),
+                                    static_cast<uint32_t>(frame.size()), &info) ==
+        ARGOS_STATUS_LIMIT_EXCEEDED);
+  return true;
+}
+
+bool test_engine_null_handle() {
+  std::array<uint8_t, 14> frame{};
+  frame[12] = 0x08; frame[13] = 0x00;
+  argos_packet_info info{}; info.struct_size = sizeof(info);
+  CHECK(argos_engine_process_packet(nullptr, frame.data(),
+                                    static_cast<uint32_t>(frame.size()),
+                                    static_cast<uint32_t>(frame.size()), &info) ==
+        ARGOS_STATUS_INVALID_ARGUMENT);
+  argos_engine_stats stats{}; stats.struct_size = sizeof(stats);
+  CHECK(argos_engine_get_stats(nullptr, &stats) == ARGOS_STATUS_INVALID_ARGUMENT);
+  return true;
+}
+
 bool test_rust_http_integration(argos_engine* engine) {
   constexpr std::string_view request = "GET /argos HTTP/1.1\r\nHost: example.test\r\n\r\n";
   std::vector<uint8_t> frame(14 + 20 + 20 + request.size(), 0);
@@ -189,6 +239,13 @@ bool test_rust_tls_integration(argos_engine* engine) {
 int main() {
   CHECK(argos_abi_version() == ARGOS_ABI_VERSION);
   argos_engine_config config{sizeof(argos_engine_config), ARGOS_ABI_VERSION, 4096, 0};
+  auto undersized_config = config;
+  undersized_config.struct_size = sizeof(undersized_config) - 1;
+  argos_engine* undersized_engine = nullptr;
+  CHECK(argos_engine_create(&undersized_config, &undersized_engine) ==
+        ARGOS_STATUS_INVALID_ARGUMENT && undersized_engine == nullptr);
+  CHECK(test_engine_null_handle());
+
   argos_engine* engine = nullptr;
   CHECK(argos_engine_create(&config, &engine) == ARGOS_STATUS_OK && engine != nullptr);
 
@@ -213,6 +270,8 @@ int main() {
   CHECK(stats.tcp_packets == 3 && stats.udp_packets == 2);
   CHECK(stats.http1_requests == 1 && stats.dns_questions == 1);
   CHECK(stats.tls_sni == 1 && stats.l7_incomplete == 2 && stats.l7_errors == 0);
+  CHECK(test_vlan_depth_limit(engine));
+  CHECK(test_ipv6_extension_chain_limit(engine));
 
   config.abi_version = 0;
   argos_engine* rejected = nullptr;
