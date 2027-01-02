@@ -1,107 +1,78 @@
-# ARGOS Studio — UX, UI and integration contract
+# ARGOS Studio — contrato UX, UI e integración
 
-**Audited source:** `main@9b5f37abaca27f271d8e00cabd2d740710052e3a`.
+## 1. Función del producto
 
-## 1. Product role
+ARGOS Studio es la superficie de control y observabilidad para personas usuarias. No es editor de paquetes, IDS/IPS, proxy MITM ni clon de Wireshark. Se comunica con el control plane .NET mediante una API explícita; nunca llama directamente a la ABI nativa.
 
-ARGOS Studio is the human-facing observability and control surface. It is not a packet editor, IDS/IPS, MITM proxy or Wireshark clone. Studio communicates with the .NET control plane over an explicit API; it must not call the native C ABI directly.
+## 2. Implementación actual
 
-## 2. Current implementation
+Tecnología: React 18, TypeScript, Vite 6, Tailwind CSS, Recharts 2.x, TanStack Query/Virtual, Zustand, cmdk, Framer Motion, Sonner y Lucide.
 
-Technology in `argos-studio/package.json`: React 18, TypeScript, Vite 6, Tailwind CSS, Recharts 2.x, TanStack Query, TanStack Virtual, Zustand, cmdk, Framer Motion, Sonner and Lucide.
+- `src/App.tsx` importa `demoTelemetry`, `demoFlows`, `demoEvents`, `protocolShare` y `trafficSeries` desde `src/lib/mock.ts`.
+- KPI, gráficos, tabla de flujos y feed de eventos usan fixtures deterministas.
+- `src/lib/api.ts` lee `VITE_ARGOS_API_URL` y comprueba solo `GET /health` con timeout de 2,5 s.
+- El CLI .NET no implementa API REST de flujos/eventos ni WebSocket.
+- La virtualización de una lista demo no prueba paginación backend ni rendimiento de 10k/100k flujos.
 
-Source observations:
-- `src/App.tsx` imports `demoTelemetry`, `demoFlows`, `demoEvents`, `protocolShare` and `trafficSeries` from `src/lib/mock.ts`.
-- KPI cards, charts, flow table and event feed are rendered from deterministic demo fixtures.
-- `src/lib/api.ts` reads `VITE_ARGOS_API_URL` and checks only `GET /health` with a 2.5-second timeout.
-- A successful health check proves only that the configured endpoint answered; it does not prove capture is running or that dashboard data is live.
-- No REST flow/event API or WebSocket stream is implemented by the current .NET CLI.
-- The UI virtualizes the currently supplied flow array; it does not establish backend cursor pagination or a 10k/100k live-flow performance claim.
+Estado actual: **DEMO / SIMULATED**, no monitorización en vivo.
 
-Therefore current Studio state is **DEMO / SIMULATED**, not live monitoring.
+## 3. Superficie UX existente
 
-## 3. Existing UX surface
+Incluye dashboard, gráfico de tráfico, mezcla de protocolos, KPI, feed de eventos, búsqueda/filtro de flows, inspector, superficies HTTP/TLS/DNS, configuración y probe de API, navegación adaptable, command palette, atajos de teclado, focus-visible, reduced motion, feedback Sonner y estado de carga del health probe.
 
-The source includes:
-- overview dashboard, traffic chart, protocol mix, KPI cards and event feed;
-- flow search/filter and inspector;
-- HTTP, TLS and DNS landing surfaces;
-- settings/API connectivity probe;
-- responsive sidebar/mobile navigation;
-- command palette (Ctrl/Cmd+K, Escape, slash shortcut);
-- grouped navigation keyboard shortcuts;
-- focus-visible and reduced-motion styling;
-- Sonner feedback and loading state for API health probe.
+Estos elementos no prueban que exista backend para cada capacidad. Las páginas de protocolos y visualizaciones son ilustrativas hasta conectarse a DTOs reales.
 
-These UI elements are not proof that the corresponding backend capability exists. Protocol landing pages and dashboard visualizations remain illustrative until connected to real event DTOs.
+## 4. Sistema visual y accesibilidad
 
-## 4. Design system and accessibility
+- Superficies oscuras de bajo deslumbramiento y contraste claro.
+- Tipografía sans para interfaz; monoespaciada para direcciones, IDs y contadores.
+- Números tabulares para telemetría.
+- El color nunca es el único indicador de estado.
+- Navegación por teclado y foco visible.
+- Respetar `prefers-reduced-motion`.
+- Adaptación a pantallas estrechas; tablas con overflow usable o layout alternativo.
+- Cada vista asíncrona requiere estados carga, vacío, error, offline y stale.
+- Controles con nombres accesibles y operación por teclado.
 
-- Dark, low-glare surfaces with clear contrast and restrained accent use.
-- Inter/system sans for interface text; monospace for addresses, IDs and counters.
-- Tabular numeric alignment for telemetry.
-- Semantic state labels; color is never the only status signal.
-- Keyboard navigation and visible focus.
-- Respect `prefers-reduced-motion`.
-- Responsive behavior at narrow widths; tables provide usable overflow or alternate layouts.
-- Every async view has loading, empty, error, offline and stale states.
-- All interactive controls have accessible names and keyboard operation.
-- Avoid excessive motion, decorative noise and misleading live badges.
+## 5. Separación DEMO/LIVE
 
-## 5. Required demo/live separation
+- **DEMO:** fixtures, etiqueta DEMO persistente y valores deterministas; nunca sugerir captura real.
+- **LIVE:** solo después de implementar y verificar contratos API/sesión/eventos. Mostrar estado de captura, interfaz, ID de sesión, última actualización, procedencia, drops y calidad de reensamblado.
+- No hacer fallback silencioso de LIVE a DEMO. Si API cae, mostrar offline/stale.
 
-Maintain two explicit modes:
-- **Demo:** fixture data, persistent visible DEMO label, deterministic timestamps/values, no implication of actual packet capture.
-- **Live:** only after backend API/session/event contracts are implemented and verified. Show capture state, selected interface, session ID, last update, source provenance, drops, stale/disconnected state and reassembly quality.
+## 6. Contrato backend propuesto — NO IMPLEMENTADO
 
-Never silently fall back from live to demo. If live API disconnects, show offline/stale state and preserve the fact that values are no longer current.
+Rutas candidatas, no endpoints actuales:
+- `GET /health`: liveness/readiness, versión engine/ABI/backend.
+- `GET /api/v1/interfaces`: IDs, nombre, capacidades y permisos.
+- `POST /api/v1/sessions`: config validada; devuelve session ID opaco.
+- `GET /api/v1/sessions/{id}`: lifecycle, interfaz, hora y contadores.
+- `POST /api/v1/sessions/{id}/stop`: cancelación idempotente.
+- `GET /api/v1/flows`: filtros acotados y cursor pagination.
+- `GET /api/v1/events`: historial acotado/cursor.
+- `WS /api/v1/events`: envelopes versionados, secuencias, gaps, backpressure y reconexión.
 
-## 6. Proposed backend contract (not implemented)
+No escribir cliente contra rutas asumidas. Acordar y probar contrato con el productor. Loopback por defecto; acceso remoto requiere autenticación, autorización, TLS y rate limits.
 
-Do not ship client code against assumed routes. The first producer/consumer PR must agree and contract-test:
-- `GET /health`: liveness/readiness semantics, engine version, ABI version and backend status.
-- `GET /api/v1/interfaces`: stable interface IDs, display name, capabilities and permission status.
-- `POST /api/v1/sessions`: validated capture config; returns opaque session ID.
-- `GET /api/v1/sessions/{id}`: lifecycle, selected interface, start time and counters.
-- `POST /api/v1/sessions/{id}/stop`: idempotent cancellation/stop.
-- `GET /api/v1/flows`: bounded filters, cursor pagination and maximum page size.
-- `GET /api/v1/events`: bounded history/cursor.
-- `WS /api/v1/events`: versioned event envelopes, sequence/gap markers, backpressure and reconnect semantics.
+## 7. Arquitectura de datos recomendada
 
-All routes above are design candidates, not current API endpoints. Bind loopback by default; remote exposure requires authentication/authorization, TLS and rate limits.
+Cliente API tipado con timeout/cancelación/validación; store de sesiones; flows con cursor y cache acotada; eventos con secuencia/gap/reconnect; invalidación de cache al iniciar/detener; una sola fuente de verdad entre snapshots REST y deltas WS; progreso/cancelación de exportación; separar drops de captura, rechazos parser y gaps UI.
 
-## 7. UI data architecture
+## 8. Rendimiento y dependencias
 
-Recommended only after DTOs are defined:
-- typed API client with request timeout, cancellation and schema validation;
-- session store for lifecycle and selected interface;
-- flow store with server cursor pagination and bounded cache;
-- event stream store with sequence tracking, reconnect and explicit gaps;
-- query cache invalidation after session start/stop;
-- no duplicated source of truth between REST snapshots and WS deltas;
-- export cancellation and progress states;
-- user-facing distinction between capture drops, parser rejects and UI event gaps.
+No actualizar Recharts ni reestructurar Vite solo para silenciar warnings. Inspeccionar lockfile, compatibilidad y bundle. Lazy loading solo si análisis medido lo justifica. Métricas históricas de chunk no deben presentarse como re-medidas.
 
-## 8. Performance and dependency work
+## 9. Gate de aceptación
 
-Do not upgrade Recharts or restructure Vite solely to silence a warning. Inspect lockfile, API compatibility and actual bundle composition first. Use dynamic import for route-level code only where measured bundle analysis justifies it. The package currently declares Recharts `^2.15.0`; previous notes recorded a 2.15.4 resolution and a 919.10 kB chunk, but those historical build metrics were not recalculated in this audit.
+- [ ] DEMO siempre identificable.
+- [ ] LIVE nunca presenta fixtures como captura.
+- [ ] Estados carga/vacío/error/offline/stale/permiso denegado.
+- [ ] Ciclo de sesión crear/activa/detener/fallo/reconexión.
+- [ ] Selección de interfaz y capacidades.
+- [ ] Cursor pagination y filtros server-side.
+- [ ] Secuencias/gaps/backpressure/reconnect.
+- [ ] Teclado, lector de pantalla y reduced motion.
+- [ ] E2E con control plane local real.
+- [ ] Bundle/performance medidos en dispositivo y navegador identificados.
 
-Acceptance for scale requires measured dataset size, browser, device, pagination strategy, render latency, memory and dropped UI events. Virtualizing a demo array is not a live throughput benchmark.
-
-## 9. Studio acceptance checklist
-
-- [ ] Demo mode permanently and clearly labelled.
-- [ ] Live mode cannot display fixture data as capture data.
-- [ ] Loading, empty, error, offline, stale and permission-denied states.
-- [ ] Session lifecycle: create, active, stop, failed, reconnect.
-- [ ] Interface selection and capture capability disclosure.
-- [ ] Flow cursor pagination and server-side filters.
-- [ ] Event stream sequence/gap handling and slow-client behavior.
-- [ ] Keyboard and screen-reader support.
-- [ ] Reduced motion and responsive layouts.
-- [ ] E2E tests against a real local control-plane instance.
-- [ ] Bundle analysis and performance tests with stated device/browser.
-
-## Current beta gate — 2027-01-02
-
-Studio remains DEMO / SIMULATED. CI #253 proves dependency install and build/type-check only, not backend connectivity. .NET has no session API or WebSocket. Live mode is blocked until versioned DTO/API/session lifecycle, bounded event stream, sequence/gap handling, reconnect, no mock fallback and E2E with a real local engine are implemented. See [current status](CURRENT_STATUS_AND_PROGRESS.md).
+**Estado:** DEMO/SIMULATED. CI de Studio acredita instalación/typecheck/build, no conectividad live. API de sesiones y WebSocket no implementados.
