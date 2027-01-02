@@ -11,14 +11,13 @@ The Linux backend opens an AF_PACKET/SOCK_RAW socket, configures TPACKET_V3 and 
 
 `argos_capture_config` now appends an optional `capture_flags` field. Legacy five-field callers retain the incoming-only default. Windows returns UNSUPPORTED for explicit direction flags until equivalent filtering is implemented; the stub remains UNSUPPORTED. Promiscuous mode remains outside this change.
 
-## 2. Proposed public configuration
+## 2. Public direction configuration
 
 The implementation appends `uint32_t capture_flags` after all legacy fields. It reads the field only when `struct_size` reaches the full appended field; the exact legacy size remains accepted, while intermediate sizes are rejected.
 
-Proposed flags:
+Implemented direction flags:
 - `ARGOS_CAPTURE_FLAG_INCOMING = 0x00000001`
 - `ARGOS_CAPTURE_FLAG_OUTGOING = 0x00000002`
-- `ARGOS_CAPTURE_FLAG_PROMISCUOUS = 0x00000004`
 - `ARGOS_CAPTURE_FLAG_DIRECTION_MASK = INCOMING | OUTGOING`
 
 Semantics:
@@ -26,10 +25,9 @@ Semantics:
 - INCOMING: incoming only;
 - OUTGOING: outgoing only;
 - INCOMING|OUTGOING: both directions;
-- PROMISCUOUS: combine with selected direction;
 - unknown bits: INVALID_ARGUMENT.
 
-Do not add an ambiguous "default both" mode. This is a proposal; the current ABI does not contain these flags.
+Do not add an ambiguous default-both mode. Direction flags are implemented; promiscuous mode remains a separate future capability and is not accepted by this ABI change.
 
 ## 3. ABI compatibility
 
@@ -54,9 +52,7 @@ Do not infer direction from source/destination MAC: bridges, VLANs, virtual NICs
 
 ## 5. Promiscuous mode
 
-Use per-socket `packet_mreq` with `PACKET_ADD_MEMBERSHIP` and `PACKET_MR_PROMISC`. Avoid changing global interface flags. Keep membership associated with socket lifetime; socket close releases it. Return PERMISSION_DENIED for privilege failure and preserve errno for diagnostics.
-
-Promiscuous capture is opt-in and must not be enabled by default.
+Promiscuous capture is NOT IMPLEMENTED by this change. If added later, use per-socket `packet_mreq` with `PACKET_ADD_MEMBERSHIP` and `PACKET_MR_PROMISC`; do not change global interface flags. It must remain opt-in.
 
 ## 6. Setup and rollback sequence
 
@@ -78,9 +74,7 @@ Do not start worker before filters and memberships are installed.
 
 Pure configuration and policy tests (no raw socket privilege):
 - flags 0;
-- each direction individually;
-- both directions;
-- each valid promiscuous combination;
+- INCOMING, OUTGOING and BOTH;
 - unknown bit;
 - legacy struct size;
 - exact new size;
