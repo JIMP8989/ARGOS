@@ -1,97 +1,99 @@
-# ARGOS development roadmap
+# Hoja de ruta de desarrollo de ARGOS
 
-**Baseline audited:** `main@687d875b741e99b80d5cc1094752ac64a9a61a78` (2027-01-02).  
-**Goal:** move from an engineering foundation to a verifiable network inspection product without overstating maturity.
+**Base observada:** `main@923337f9428cdf5681f09e12aebcec66332ba2ca`.  
+**Objetivo:** evolucionar desde una base de ingeniería a un producto de inspección de red verificable, sin exagerar su madurez.
 
-## 1. Execution rules
+## 1. Reglas de ejecución
 
-1. Keep `main` canonical and protected. Work in a scoped topic branch and PR; never push directly or force-push main.
-2. Preserve existing working code; modify the existing module unless a measured architectural reason requires replacement.
-3. Establish contracts, ownership, concurrency, limits and error behavior before implementation.
-4. Security, privacy, accessibility, observability and bounded resource use are cross-cutting requirements.
-5. No capability is accepted from source presence or compilation alone.
-6. No throughput/loss/latency claim without a reproducible benchmark and named environment.
-7. Every phase updates code, tests, catalog, architecture, data flow, security and user-facing docs together.
-8. Do not implement UI against imagined API endpoints; agree and test the contract with its producer.
+1. `main` es canónica y protegida; trabajar en rama acotada y PR.
+2. Preservar código funcional y extender módulos existentes.
+3. Definir contratos, ownership, concurrencia, límites y errores antes de implementar.
+4. Seguridad, privacidad, accesibilidad, observabilidad y recursos acotados son transversales.
+5. La presencia de código o una compilación no implica aceptación.
+6. No afirmar throughput, pérdida o latencia sin benchmark reproducible.
+7. Cada fase actualiza código, pruebas, catálogo, arquitectura, flujo de datos, seguridad y documentación.
+8. No implementar UI contra endpoints imaginarios.
+9. Distinguir DEMO de LIVE y captura conectada de monitor/OTA.
 
-## 2. Phase gates
+## 2. Gates de fase
 
-A phase is complete only when:
-- its API and invariants are documented;
-- ownership and shutdown are defined;
-- finite memory/time/queue limits exist;
-- unit, negative, boundary and regression tests pass;
-- integration tests exercise the real adjacent components;
-- applicable fuzzers/sanitizers have been executed;
-- CI evidence is tied to a SHA and environment;
-- docs/catalog match the merged implementation;
-- residual risks are explicit and accepted by the owner.
+Una fase solo se completa cuando:
+- contrato e invariantes documentados;
+- ownership y shutdown definidos;
+- límites finitos de memoria/tiempo/colas;
+- pruebas unitarias, negativas, de frontera y regresión PASS;
+- integración real con componentes adyacentes;
+- fuzz/sanitizers aplicables ejecutados;
+- evidencia vinculada a SHA y entorno;
+- documentación y catálogo coinciden con implementación;
+- riesgos residuales explícitos y aceptación del propietario.
 
-## 3. Prioritized delivery
+## 3. Ruta base de ingeniería
 
-| Phase | Scope | Exit criteria |
+| Fase | Alcance | Criterios de salida |
 |---|---|---|
-| 3A. Source and test audit | Trace capture/decoder/reassembly/ABI/CLI/UI, inspect tests and CI, classify defects | File/function-level findings, reproducible baseline and prioritized backlog |
-| 3B. Capture hardening | TPACKET metadata validation, syscall error handling, ring drop/freeze semantics, stop/join races | malformed ring tests, fault injection, concurrent stop, loss accounting |
-| 3C. IP integration | normalized IPv4/IPv6 fragment descriptor, adapter, expiry scheduling, lease release | end-to-end fragmented datagrams and RFC-conformant overlap behavior |
-| 3D. TCP and flows | bidirectional FlowKey, connection generations, TCP state, bounded stream reassembly | retransmission, reorder, overlap, gaps, wrap, FIN/RST, timeout and cap tests |
-| 3E. Protocol streams | HTTP framing, DNS RR/TCP, TLS handshake fragmentation and UDP registry | segmented stream vectors, malformed input, fuzzing and parser integration |
-| 4. Control plane | options/config, engine service, session manager, interface service, event DTO, health, REST and WS | API integration, authn/authz, loopback, cancellation, reconnect and backpressure |
-| 5. Persistence/export | SQLite, retention, JSONL, PCAP/PCAPNG, Prometheus | parse-back, crash recovery, disk-full, rotation and quotas |
-| 6. Studio live | API/WS clients, real stores, capture controls, filters, flow details and export | E2E with real backend, no mock data in live mode, error/reconnect/accessibility |
-| 7. Hardening/performance | fuzzing, ASan/UBSan/TSan, property tests, load/soak benchmarks | no unresolved critical defects; reproducible throughput/drop/CPU/RSS/p99 |
-| 8. Distribution | environment checks, SBOM, license audit, packaging, hashes, signature, provenance, rollback | clean install/upgrade/uninstall/rollback on supported OS |
-| 9. Product acceptance | threat review, support matrix, operational docs, release evidence | owner-approved GO for a precisely scoped release |
+| 3A | Auditoría fuente y pruebas | Hallazgos por archivo/función, baseline y backlog |
+| 3B | Endurecimiento de captura | Metadata malformada, errores syscalls, drops, stop/join y fault injection |
+| 3C | Integración IP | Descriptor normalizado, adapter, expiración y release de leases |
+| 3D | TCP y flujos | FlowKey bidireccional, generaciones, estado y reensamblado acotado |
+| 3E | Protocolos sobre streams | HTTP framing, DNS RR/TCP, TLS fragmentado y fuzz |
+| 4 | Control plane | Sesiones, API REST/WS, autenticación, loopback, cancelación y backpressure |
+| 5 | Persistencia/exportación | SQLite, JSONL, PCAP/PCAPNG, cuotas y recuperación |
+| 6 | Studio LIVE | API/WS reales, filtros, controles y E2E sin mocks |
+| 7 | Endurecimiento/rendimiento | Fuzz, ASan/UBSan/TSan, pruebas de propiedad, carga y soak |
+| 8 | Distribución | SBOM, licencias, empaquetado, hashes, firma, provenance y rollback |
+| 9 | Aceptación de producto | Threat review, matriz de soporte, operación y GO aprobado |
 
-## 4. Phase 3A audit result (source review only)
+## 4. Expansión multi-dominio: hitos propuestos
 
-Repository tree contained 66 tracked files at the audited SHA. The review inspected all 12 Markdown files under `docs/`, root README/contribution/security files, CMake/CI, native capture/decoder/reassembly, public ABI, Rust parser, .NET CLI/tests and Studio source.
+Estos hitos son **adicionales** y no están incluidos en el índice funcional provisional del 28 %. No cambian el porcentaje en esta PR. Se requiere una metodología de ponderación nueva antes de contabilizarlos.
 
-Confirmed architectural gaps:
-- standalone IP reassembler is not connected to the engine decoder;
-- TCP reassembly and Flow Manager are design-only;
-- Rust parsers receive packet payloads, not reconstructed streams;
-- .NET is a CLI, not an API/session host;
-- Studio dashboard uses deterministic mock fixtures; API helper only checks `/health`;
-- Windows capture is optional and not target-host validated;
-- physical capture, fuzzing, sanitizer, benchmark and release acceptance are not evidenced by CI #246.
+| Hito | Alcance | Dependencias | Hardware mínimo | Aceptación futura |
+|---|---|---|---|---|
+| 7 — Wi-Fi Sniffer | Captura conectada IP y monitor 802.11 con Radiotap | Backend por SO, nl80211/libpcap o Npcap; driver compatible | NIC Wi-Fi; para monitor, radio que lo soporte realmente | Captura física autorizada, canales, tipos de trama, métricas de pérdida y matriz de compatibilidad |
+| 8 — Bluetooth Sniffer | Host-side Windows/BlueZ y BLE OTA; Classic acotado | WinRT/HCI/btmon, parser BLE, backend externo | Integrado para host-side; nRF52840 u otro sniffer BLE para OTA | Eventos/advertising/GATT verificables, límites y trazas físicas |
+| 9 — Web Sniffer | DNS, HTTP(S), TLS y QUIC mediante Npcap, proxy o CDP | TCP reassembly, parsers, instrumentación y política de certificados | OMEN actual; software y consentimiento | Metadatos cifrados separados de contenido descifrado autorizado; pruebas HTTP/3 |
 
-Source-review risks to investigate with targeted tests (not yet confirmed defects):
-- Linux TPACKET block/packet metadata validation and malformed-ring handling;
-- `PACKET_IGNORE_OUTGOING` setup result is ignored, so incoming-only behavior is not guaranteed by current source on every kernel;
-- worker shutdown, ring release and engine lifetime under concurrent stop/destroy;
-- IPv4/IPv6 fragment descriptor correctness and integration semantics;
-- decoder behavior on truncated/non-initial fragments and IPv6 extension chains;
-- Windows capture cleanup and SDK/driver compatibility.
+### Hito 7 — Wi-Fi
 
-## 5. First implementation sequence
+Separar captura conectada de modo monitor. El modo monitor requiere radio, driver, firmware y SO compatibles; no asumir que un USB compatible en Linux lo será en Windows nativo. WSL2 exige USB passthrough y driver/kernel compatibles. Evaluar Npcap para tráfico conectado y nl80211/libpcap en Linux. No descifrar WPA2/WPA3 automáticamente.
 
-Do not begin with TCP or UI in isolation. First:
-1. Add deterministic tests/fault injection for Linux capture ring metadata and shutdown.
-2. Harden capture setup rollback and report unsupported options explicitly.
-3. Define a normalized fragment descriptor from the decoder (addresses, family, ID, protocol/Next Header, byte offset, MF flag, payload bounds).
-4. Connect IP reassembler with a single owner per engine/capture and scheduled expiry.
-5. Test completed payload handoff and release on every branch.
-6. Only then implement Flow Manager/TCP stream reassembly.
+### Hito 8 — Bluetooth
 
-## 6. Critical TCP contract before coding
+Host-side observa solo eventos expuestos por el SO del propio host. OTA requiere hardware externo. nRF52840 es candidato BLE; no cubre Classic. Ubertooth tiene capacidades parciales y requiere validar plataforma. HackRF es SDR, no sniffer plug-and-play.
 
-- Canonical bidirectional 5-tuple plus connection generation.
-- Separate directional sequence state; serial arithmetic modulo 2^32 and active window below 2^31.
-- SYN/FIN consume sequence space; RST closes immediately.
-- Deterministic retransmission and overlap handling; conflicts taint or close the stream.
-- Gap signaling; no parser receives fabricated contiguous data.
-- Per-direction, per-flow and global memory caps; interval caps; bounded queues.
-- Monotonic timeout and explicit eviction reason.
-- Metrics for observed/unique/delivered bytes, retransmits, gaps, overlaps, drops and active flows.
+### Hito 9 — Web
 
-## 7. Delivery and acceptance
+Npcap captura paquetes, no descifra TLS. mitmproxy/Fiddler requieren configuración autorizada y CA confiada por el cliente; CDP instrumenta el navegador. DNS Client Events no cubre necesariamente DoH. QUIC/HTTP/3 necesita soporte específico.
 
-Each PR must state its phase, scope, risks, commands, CI status and residual debt. Required GitHub checks are defined in the active Ruleset and summarized in [RECTIFICATION_STATUS.md](RECTIFICATION_STATUS.md). Do not self-approve or bypass review.
+## 5. Secuencia de entrega recomendada
 
-The owner decides ACCEPTED/GO. Until all gates are met, product maturity remains engineering foundation / NO-GO for production deployment.
+1. Ejecutar inventario real de hardware y drivers del HP OMEN.
+2. Cerrar CAP-003/CAP-004 y aceptación física Linux.
+3. Integrar reensamblado IP.
+4. Implementar Flow Manager y TCP reassembly.
+5. Integrar parsers L7 sobre streams.
+6. Construir API/session host y WebSocket acotado.
+7. Conectar Studio a datos reales.
+8. Ejecutar fuzz, sanitizers, soak y benchmarks.
+9. Implementar Web Sniffer con fuentes autorizadas.
+10. Implementar Bluetooth host-side; después BLE OTA.
+11. Implementar Wi-Fi conectado; después monitor mode con hardware validado.
+12. Distribución y aceptación de producto.
 
+El orden de 9–11 puede cambiar según la detección de hardware, la complejidad de integración y la prioridad del propietario.
 
-## Current baseline addendum — 2027-01-02
+## 6. Contrato TCP crítico
 
-The current source/documentation baseline is main SHA `9b5f37abaca27f271d8e00cabd2d740710052e3a`; push CI run #253 completed 8/8 PASS. The weighted functional progress is provisionally 28%, not a product acceptance percentage. Current prioritized backlog and beta verdict: [CURRENT_STATUS_AND_PROGRESS.md](CURRENT_STATUS_AND_PROGRESS.md). Local validation procedure: [LOCAL_BETA_VALIDATION_PLAN.md](LOCAL_BETA_VALIDATION_PLAN.md). HP OMEN tests remain NOT RUN; beta remains NOT READY.
+- 5-tuple bidireccional canónico + generación de conexión.
+- Estado de secuencia por dirección; aritmética serial módulo 2^32 y ventana activa menor que 2^31.
+- SYN/FIN consumen secuencia; RST cierra.
+- Retransmisiones/overlaps deterministas; conflicto marca stream como tainted.
+- Señalizar gaps; no fabricar bytes.
+- Límites por dirección, flujo y global; colas acotadas.
+- Expiración monotónica y motivo de eviction explícito.
+- Métricas de bytes observados/únicos/entregados, retransmisiones, gaps, overlaps, drops y flujos activos.
+
+## 7. Evidencia y aceptación
+
+Cada PR debe declarar fase, alcance, riesgos, comandos, CI y deuda residual. Los checks requeridos provienen del Ruleset activo. El propietario decide ACCEPTED/GO. Hasta completar los gates, ARGOS sigue siendo base de ingeniería, no producto listo para producción.
