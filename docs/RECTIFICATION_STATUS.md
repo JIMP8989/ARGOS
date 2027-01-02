@@ -134,3 +134,8 @@ The inspected `package.json` declares React 18, Vite 6 and Recharts `^2.15.0`. T
 - [Microsoft NDIS filter installation](https://learn.microsoft.com/windows-hardware/drivers/network/ndis-filter-driver-installation)
 
 **Verdict:** CI and GitHub governance are configured/verified; core product pipeline, physical capture, security hardening, performance and release acceptance remain incomplete. No integral GO claim is supported.
+
+
+## Supersession notice — 2027-01-02
+
+This document preserves the earlier audit snapshot and its historical findings. Its prior main SHA, CI run and Ruleset observations are historical, not current metadata. The authoritative current status, weighted percentage, backlog and beta verdict are in [CURRENT_STATUS_AND_PROGRESS.md](CURRENT_STATUS_AND_PROGRESS.md); local laptop test instructions are in [LOCAL_BETA_VALIDATION_PLAN.md](LOCAL_BETA_VALIDATION_PLAN.md). Current main SHA is `9b5f37abaca27f271d8e00cabd2d740710052e3a`; CI run #253 completed 8/8 PASS. Do not use historical run #246 as the current CI result.
