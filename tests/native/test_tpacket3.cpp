@@ -74,10 +74,12 @@ void test_rejects_bad_packet_metadata() {
 
   header->tp_mac = 1;
   CHECK(!argos_tpacket3_validate_packet(fixture.bytes.data(), length, first, &packet, &data_offset));
+  CHECK(!argos_tpacket3_validate_all_packets(fixture.bytes.data(), length, first, count));
   header->tp_mac = TPACKET3_HDRLEN;
 
   header->tp_snaplen = 15;
   CHECK(!argos_tpacket3_validate_packet(fixture.bytes.data(), length, first, &packet, &data_offset));
+  CHECK(!argos_tpacket3_validate_all_packets(fixture.bytes.data(), length, first, count));
   header->tp_snaplen = 14;
 
   header->tp_nsec = 1000000000U;
@@ -96,6 +98,9 @@ void test_capture_tpacket_malformed_block() {
   Fixture fixture;
   auto* block = reinterpret_cast<struct tpacket_block_desc*>(fixture.bytes.data());
   block->version = TPACKET_V1;
+  uint32_t first = 0, count = 0, length = 0;
+  CHECK(!argos_tpacket3_validate_block(fixture.bytes.data(), 4096,
+                                       &first, &count, &length));
   uint64_t malformed_blocks = 0;
   CHECK(argos_tpacket3_reject_block(fixture.bytes.data(), &malformed_blocks) == 1);
   CHECK(malformed_blocks == 1);
