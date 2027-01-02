@@ -5,10 +5,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#ifndef ENOPROTOOPT
-#define ENOPROTOOPT 92
-#endif
-
 enum argos_capture_filter_result {
   ARGOS_CAPTURE_FILTER_FATAL = -1,
   ARGOS_CAPTURE_FILTER_APPLIED = 0,
@@ -39,9 +35,9 @@ static inline uint32_t argos_capture_normalize_direction(uint32_t flags) {
 }
 
 static inline int argos_capture_ignore_outgoing_result(
-    int syscall_result, int syscall_errno) {
+    int syscall_result, int syscall_errno, int unsupported_errno) {
   if (syscall_result == 0) return ARGOS_CAPTURE_FILTER_APPLIED;
-  if (syscall_errno == ENOPROTOOPT)
+  if (syscall_errno == unsupported_errno)
     return ARGOS_CAPTURE_FILTER_FALLBACK_REQUIRED;
   return ARGOS_CAPTURE_FILTER_FATAL;
 }
