@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "argos/argos_abi.h"
 #include "argos_engine_internal.h"
+#include "argos_tpacket3_internal.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
@@ -32,6 +33,7 @@ struct argos_capture {
   uint64_t kernel_packets;
   uint64_t kernel_drops;
   uint64_t queue_freezes;
+  uint32_t stats_flags;
   argos_engine* engine;
   int engine_reference_held;
   argos_packet_callback callback;
@@ -44,16 +46,19 @@ static void process_block(struct argos_capture* capture, uint32_t block_index) {
   struct tpacket_hdr_v1* header = &block->hdr.bh1;
   if ((__atomic_load_n(&header->block_status, __ATOMIC_ACQUIRE) & TP_STATUS_USER) == 0) return;
 
-  uint32_t offset = header->offset_to_first_pkt;
-  const uint32_t packet_count = header->num_pkts;
-  for (uint32_t i = 0; i < packet_count; ++i) {
-    if (offset > capture->block_size ||
-        sizeof(struct tpacket3_hdr) > capture->block_size - offset) break;
-    struct tpacket3_hdr* packet_header = (struct tpacket3_hdr*)(base + offset);
-    const uint32_t packet_offset = offset + packet_header->tp_mac;
-    const uint32_t captured_length = packet_header->tp_snaplen;
-    if (packet_offset <= capture->block_size &&
-        captured_length <= capture->block_size - packet_offset) {
+  uint32_t offset = 0;
+  uint32_t packet_count = 0;
+  uint32_t block_length = 0;
+  if (argos_tpacket3_validate_block(base, capture->block_size, &offset,
+                                   &packet_count, &block_length)) {
+    for (uint32_t i = 0; i < packet_count; ++i) {
+      const struct tpacket3_hdr* packet_header = NULL;
+      uint32_t packet_offset = 0;
+      if (!argos_tpacket3_validate_packet(base, block_length, offset,
+                                          &packet_header, &packet_offset))
+        break;
+
+      const uint32_t captured_length = packet_header->tp_snaplen;
       const uint8_t* packet_data = base + packet_offset;
       const uint64_t timestamp_ns =
           ((uint64_t)packet_header->tp_sec * 1000000000ULL) + packet_header->tp_nsec;
@@ -70,12 +75,14 @@ static void process_block(struct argos_capture* capture, uint32_t block_index) {
         capture->callback(packet_data, captured_length, packet_header->tp_len,
                           timestamp_ns, capture->user_data);
       }
+
+      if (i + 1U >= packet_count) break;
+      const uint32_t next = packet_header->tp_next_offset;
+      if (!argos_tpacket3_validate_next(block_length, offset, next)) break;
+      offset += next;
     }
-    if (i + 1U >= packet_count) break;
-    const uint32_t next = packet_header->tp_next_offset;
-    if (next < sizeof(struct tpacket3_hdr) || next > capture->block_size - offset) break;
-    offset += next;
   }
+  /* Always return a user-owned block to the kernel, including malformed ones. */
   __atomic_store_n(&header->block_status, TP_STATUS_KERNEL, __ATOMIC_RELEASE);
 }
 
@@ -209,9 +216,15 @@ static int32_t start_capture(const char* interface_name, const argos_capture_con
 #ifdef PACKET_IGNORE_OUTGOING
   {
     int ignore_outgoing = 1;
-    (void)setsockopt(capture->socket_fd, SOL_PACKET, PACKET_IGNORE_OUTGOING,
-                     &ignore_outgoing, sizeof(ignore_outgoing));
+    if (setsockopt(capture->socket_fd, SOL_PACKET, PACKET_IGNORE_OUTGOING,
+                   &ignore_outgoing, sizeof(ignore_outgoing)) != 0) {
+      /* Outgoing suppression is optional; expose the failed attempt to callers. */
+      capture->stats_flags |= ARGOS_CAPTURE_STATS_OUTGOING_FILTER_UNAVAILABLE;
+    }
   }
+#else
+  /* Older Linux headers cannot request outgoing suppression. */
+  capture->stats_flags |= ARGOS_CAPTURE_STATS_OUTGOING_FILTER_UNAVAILABLE;
 #endif
   if (pthread_create(&capture->worker, NULL, capture_worker, capture) != 0) {
     release_capture(capture); return ARGOS_STATUS_INTERNAL_ERROR;
@@ -245,6 +258,7 @@ int32_t ARGOS_CALL argos_capture_get_stats(argos_capture* capture, argos_capture
   const uint32_t struct_size = out_stats->struct_size;
   memset(out_stats, 0, sizeof(*out_stats));
   out_stats->struct_size = struct_size;
+  out_stats->flags = capture->stats_flags;
   out_stats->packets_delivered = atomic_load_explicit(&capture->packets_delivered, memory_order_relaxed);
   out_stats->bytes_delivered = atomic_load_explicit(&capture->bytes_delivered, memory_order_relaxed);
 
