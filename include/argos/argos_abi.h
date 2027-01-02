@@ -42,6 +42,7 @@ extern "C" {
 #define ARGOS_TRANSPORT_TCP 6u
 #define ARGOS_TRANSPORT_UDP 17u
 #define ARGOS_CAPTURE_STATS_KERNEL_DROPS_UNAVAILABLE 0x00000001u
+#define ARGOS_CAPTURE_STATS_OUTGOING_FILTER_UNAVAILABLE 0x00000002u
 
 typedef struct argos_engine argos_engine;
 typedef struct argos_capture argos_capture;
