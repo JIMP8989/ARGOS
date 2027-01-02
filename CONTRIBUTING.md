@@ -1,26 +1,26 @@
-# Contributing to ARGOS
+# Contribuir a ARGOS
 
-## 1. Repository workflow
+## 1. Flujo del repositorio
 
-- `main` is the only canonical integration branch.
-- Create a narrowly scoped topic branch from the current `main`; submit a Pull Request back to `main`.
-- Never push directly to `main`, force-push it, delete it, disable its ruleset or use a bypass actor.
-- The observed Ruleset `Protect main` requires a Pull Request and eight required status checks; required approving reviews are configured as zero in the 2027-01-02 snapshot. Re-read the live Ruleset before every merge. Never bypass protection.
-- Do not merge while checks are pending/failed, approval is stale, conflicts exist or the diff exceeds the declared scope.
-- Delete the topic branch after merge when permitted; verify the remote ref is gone. Do not claim cleanup if the delete operation was not confirmed.
-- Do not commit generated build trees, local captures, packet payloads, credentials, tokens or machine-specific paths.
+- `main` es la única rama canónica de integración.
+- Crear una rama de trabajo acotada desde el `main` vigente y abrir un Pull Request hacia `main`.
+- Nunca hacer push directo, force-push, borrar `main`, desactivar su Ruleset ni usar un actor de bypass.
+- La observación del Ruleset Protect main indica integración mediante PR y ocho verificaciones requeridas. Releer el Ruleset antes de cada merge; no eludir protección.
+- No fusionar con verificaciones pendientes/fallidas, conflictos o diff fuera del alcance.
+- Tras el merge, eliminar la rama de trabajo cuando esté permitido y verificar que la referencia remota desapareció. No afirmar limpieza sin confirmación.
+- No versionar árboles de build, capturas locales, payloads, credenciales, tokens ni rutas específicas de una máquina.
 
-## 2. Before changing code
+## 2. Antes de cambiar código
 
-1. Read `README.md`, `SECURITY.md`, `docs/ARCHITECTURE.md`, `docs/DATA_FLOW.md` and the relevant module contract.
-2. Inspect the current implementation and tests; extend existing modules rather than creating parallel implementations.
-3. Define the contract, ownership, concurrency, resource limits, error semantics and compatibility requirements before coding.
-4. Identify negative, boundary, regression and integration tests.
-5. Keep public ABI changes additive/versioned and test old/new struct-size behavior.
+1. Leer README, SECURITY, arquitectura, flujo de datos y contrato del módulo.
+2. Inspeccionar implementación y pruebas actuales; extender módulos existentes en lugar de duplicarlos.
+3. Definir contrato, ownership, concurrencia, límites, errores y compatibilidad.
+4. Identificar pruebas negativas, de frontera, regresión e integración.
+5. Los cambios ABI pública deben ser aditivos/versionados y probar compatibilidad de tamaños de estructura.
 
-## 3. Required local verification
+## 3. Verificación local requerida
 
-Run the applicable checks; do not mask failures with `|| true`, success fallbacks or swallowed exit codes.
+Ejecutar las verificaciones aplicables sin ocultar errores:
 
 ```sh
 cmake -S . -B build -DARGOS_BUILD_TESTS=ON
@@ -35,44 +35,35 @@ npm run typecheck
 npm run build
 ```
 
-The .NET test project is a lightweight contract test executable, not a full test framework suite. Use the actual command supported by the project file and report exactly what ran. Run the repository's official `scripts/verify-local.ps1` or `scripts/verify-local.sh` for the complete orchestrated check.
+El proyecto .NET de pruebas es una prueba ligera de contrato, no una suite completa de framework. Usar el comando real soportado por el proyecto. Ejecutar `scripts/verify-local.ps1` o `scripts/verify-local.sh` para la verificación orquestada.
 
-## 4. Test expectations
+## 4. Expectativas de prueba
 
-- Native: malformed/truncated frames, offset arithmetic, VLAN and IPv6 extension limits, fragment and stream edge cases, ownership, shutdown, races and resource exhaustion.
-- Rust: incomplete/malformed protocol input, length limits, compression loops, framing ambiguity and FFI pointer/size validation.
-- ABI/.NET: ABI version, struct layouts, invalid handles, native library load errors, capture lifecycle and cancellation.
-- Studio: loading/empty/error/offline/reconnect states, keyboard access, reduced motion, responsive layout and no demo/live confusion.
-- Integration: real producer-to-consumer path; a unit test of a leaf parser is not an end-to-end test.
-- Security: fuzz untrusted parser inputs; run supported sanitizers separately; review secrets, logging, filesystem and network exposure.
+- Nativo: frames truncados/malformados, aritmética de offsets, VLAN, extensiones IPv6, fragmentos, lifecycle, shutdown, carreras y agotamiento.
+- Rust: entradas incompletas/malformadas, límites, loops de compresión, framing ambiguo y validación FFI.
+- ABI/.NET: versión ABI, layouts, handles inválidos, carga de biblioteca, lifecycle y cancelación.
+- Studio: separación DEMO/LIVE, carga/vacío/error/offline/reconexión, teclado, movimiento reducido y diseño adaptable.
+- Integración: camino real productor-consumidor; probar un parser aislado no es E2E.
+- Seguridad: fuzz de entradas no confiables, sanitizers separados, secretos, logging, filesystem y exposición de red.
 
-## 5. Evidence in Pull Requests
+## 5. Evidencia en Pull Requests
 
-Include:
-- purpose and scope;
-- files/modules affected;
-- behavior and compatibility changes;
-- commands executed verbatim, OS/toolchain, commit SHA and exit status;
-- test counts and relevant logs/artifacts;
-- cases not run and why;
-- resource, security and privacy implications;
-- documentation/catalog changes.
+Incluir propósito, alcance, archivos/módulos, cambios de comportamiento/compatibilidad, comandos exactos, SO/toolchain, SHA, códigos de salida, conteos, logs, casos no ejecutados, riesgos de recursos, seguridad y privacidad.
 
-Use the terms PLANNED, IMPLEMENTED, PARTIAL, PASS, FAIL, NOT RUN, BLOCKED, SIMULATED, VERIFIED and ACCEPTED precisely. Do not use PASS for an unexecuted check, VERIFIED for a source-code guess, or ACCEPTED without the complete acceptance gate.
+Usar con precisión: PLANNED, IMPLEMENTED, PARTIAL, PASS, FAIL, NOT RUN, BLOCKED, SIMULATED, VERIFIED y ACCEPTED. No usar PASS para pruebas no ejecutadas ni ACCEPTED sin el gate completo.
 
-## 6. Cross-language rules
+## 6. Reglas entre lenguajes
 
-- Public boundary: `include/argos/argos_abi.h`; C linkage, explicit calling convention, opaque handles, fixed-layout types and size/version validation.
-- Internal Rust FFI is private and separately versioned/tested. Do not expose Rust-owned memory.
-- Capture callback memory is borrowed for callback duration only. Async consumers must copy into a bounded owned buffer or use an explicitly valid lease.
-- .NET must stop/join native capture before disposing handles.
-- Studio talks to the .NET control plane, never directly to the native ABI.
+- Frontera pública: `include/argos/argos_abi.h`; C linkage, calling convention explícita, handles opacos, tipos de layout fijo y validación de tamaño/versión.
+- FFI Rust interna y separada; no exponer memoria propiedad de Rust.
+- Los bytes del callback de captura son prestados durante el callback; consumidores asíncronos deben copiar a buffers acotados.
+- .NET debe detener/unir la captura nativa antes de liberar handles.
+- Studio se comunica con el control plane .NET, nunca directamente con ABI nativa.
 
-## 7. Documentation
+## 7. Documentación
 
-When behavior changes, update all affected canonical documents in the same PR: README, architecture, data flow, catalog, security, test strategy and module-specific design. Keep historical audit facts dated and do not rewrite history as if a later check had run earlier.
+Cuando cambie el comportamiento, actualizar en el mismo PR README, arquitectura, flujo de datos, catálogo, seguridad, estrategia de pruebas y diseño del módulo afectado. Mantener hechos históricos fechados; no reescribirlos como si una prueba posterior hubiera ocurrido antes.
 
+## 8. Evidencia vigente observada
 
-## 8. Current governance and evidence snapshot — 2027-01-02
-
-Ruleset Protect main (ID 31068232) is active. The observed configuration requires PR-based integration and eight status contexts; required approving reviews are set to zero in this snapshot. Re-read the live Ruleset before governance-sensitive actions. CI push run #253 completed 8/8 PASS. This API snapshot is not a functional direct-push/force-push rejection test. Never bypass protection.
+Main `923337f9428cdf5681f09e12aebcec66332ba2ca`; CI push #277 (ID 53251519130) completed/success, 8/8. Esto acredita solo los jobs configurados en ese SHA. No acredita captura física, driver NDISAPI, rendimiento ni aceptación del producto.
