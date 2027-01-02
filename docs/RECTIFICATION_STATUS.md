@@ -23,7 +23,7 @@ The repository has a working multi-language build/CI foundation and implemented 
 | Rules | deletion, non_fast_forward, pull_request, required_status_checks | VERIFIED |
 | PR approval | one approval; stale approval dismissal enabled | VERIFIED |
 | Required checks | strict mode, eight contexts | VERIFIED |
-| Open PRs | zero in audit query | VERIFIED |
+| Open PRs | zero at the pre-PR audit query; PR #13 opened afterward | VERIFIED AT QUERY TIME |
 | Remote branches | `main` only before documentation work branch was created; see note below | VERIFIED AT QUERY TIME |
 | CI run #246 | completed/success, 8/8 jobs on SHA `687d875...` | PASS (CI jobs only) |
 | Functional direct-push rejection | no real Git client test in this audit | NOT VERIFIED |
