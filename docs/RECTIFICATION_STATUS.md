@@ -1,7 +1,7 @@
 # ARGOS — Estado de rectificación técnica
 
-**Corte:** 2027-01-01 21:24 UTC  
-**Commit de código verificado:** `ae7fc8ec2fbe89c673efeb542b6c03ab271a4472`  
+**Corte:** 2027-01-02 00:30 UTC  
+**Commit de CI más reciente verificado:** `fe89da1a054c2585606f81b89b0e93f2ed175f76`  
 **Rama canónica:** `main`  
 **Visibilidad del repositorio:** pública  
 **Fuente de verdad de capacidades:** `docs/IMPLEMENTATION_CATALOG.md`.
@@ -10,7 +10,7 @@
 
 La consolidación está realizada: PR #2–#9, #11 y #12 están MERGED en `main`; PR #10 fue cerrada como supersedida. No hay PRs abiertas.
 
-**CI: PASS — 8/8 jobs** en [run #238](https://github.com/JIMP8989/ARGOS/actions/runs/53201671379), ejecutado sobre `ae7fc8ec2fbe89c673efeb542b6c03ab271a4472`. Los ocho jobs terminaron `success`, con cero pasos fallidos.
+**CI: PASS — 8/8 jobs** en [run #240](https://github.com/JIMP8989/ARGOS/actions/runs/53222717117), ejecutado sobre `fe89da1a054c2585606f81b89b0e93f2ed175f76`. Los ocho jobs terminaron `success`. Las ejecuciones #238 y #239 también finalizaron 8/8 PASS sobre sus respectivos commits.
 
 El bloqueo anterior ocurrió antes de asignar runners: jobs con `runner_id=0` y `steps=[]`. Tras cambiar el repositorio a público y reintentar, GitHub asignó runners y ejecutó los pasos. Esto confirma que el bloqueo de ejecución dejó de reproducirse en el repositorio público; no demuestra el saldo exacto de facturación/minutos de la cuenta.
 
@@ -18,7 +18,7 @@ El bloqueo anterior ocurrió antes de asignar runners: jobs con `runner_id=0` y 
 
 | ID | Estado | Evidencia y límite |
 |---|---|---|
-| ARG-001 | PASS — CI OPERATIVA | Run #238: 8/8 jobs PASS sobre el SHA indicado. |
+| ARG-001 | PASS — CI OPERATIVA | Run #240: 8/8 jobs PASS sobre `fe89da1a054c2585606f81b89b0e93f2ed175f76`. |
 | ARG-002 | MITIGADO — NDISAPI NOT VERIFIED | Transparencia integrada. Captura Windows real, SDK, driver WinpkFilter y hardware NOT VERIFIED. |
 | ARG-003 | DISEÑO DOCUMENTADO | `docs/TCP_REASSEMBLY_DESIGN.md` integrado. TCP reassembly y Flow Manager siguen NOT IMPLEMENTED. |
 | ARG-004 | NOT IMPLEMENTED | Flow Manager sigue PLANNED. |
@@ -46,7 +46,18 @@ El bloqueo anterior ocurrió antes de asignar runners: jobs con `runner_id=0` y 
 
 La fusión integra contenido en `main`; la aceptación de cada capacidad se determina por sus pruebas y límites, no por el estado de la PR.
 
-## Evidencia CI — run #238
+## Rectificación CI/CD — ejecuciones recientes
+
+| Run | Commit | Resultado | Observación |
+|---|---|---|---|
+| [#237](https://github.com/JIMP8989/ARGOS/actions/runs/53201490346) | `2e6834478651c858798afda42f8e4eb18790f883` | FAILURE | Windows linker: `argos_protocol.lib` dejó sin resolver `WakeByAddressSingle`, `WakeByAddressAll` y `WaitOnAddress`. |
+| [#238](https://github.com/JIMP8989/ARGOS/actions/runs/53201671379) | `ae7fc8ec2fbe89c673efeb542b6c03ab271a4472` | 8/8 PASS | La corrección CMake enlaza `synchronization` para `argos_engine`; valida el cierre del fallo de enlace de #237. |
+| [#239](https://github.com/JIMP8989/ARGOS/actions/runs/53208963148) | `8579fa08aa4e34aa7f1f6535b49622cc3ec5629d` | 8/8 PASS | La primera tentativa tuvo un job macOS cancelado; la segunda tentativa completó 8/8. La causa exacta de la cancelación inicial no quedó disponible en los logs recuperables. |
+| [#240](https://github.com/JIMP8989/ARGOS/actions/runs/53222717117) | `fe89da1a054c2585606f81b89b0e93f2ed175f76` | 8/8 PASS | Valida la política de concurrencia ajustada en `main`: los pushes no cancelan una ejecución ya iniciada; los PR sí permiten cancelar ejecuciones supersedidas. |
+
+El cambio de concurrencia se encuentra en [`fe89da1`](https://github.com/JIMP8989/ARGOS/commit/fe89da1a054c2585606f81b89b0e93f2ed175f76). La causa de #237 y la validación posterior #238 están diferenciadas de la incidencia de cancelación observada en #239; no se atribuye a esta última una causa no demostrada.
+
+## Evidencia CI histórica — run #238
 
 | Job | Resultado | Alcance comprobado |
 |---|---|---|
@@ -63,7 +74,7 @@ El smoke test informó ABI `0x00020000` y layouts: EngineConfig=16, CaptureConfi
 
 ## Verificación pendiente / límites
 
-Los siguientes puntos siguen fuera de lo que demuestra el run #238:
+Los siguientes puntos siguen fuera de lo que demuestra el run #240:
 
 - Ejecución de los verificadores en el HP OMEN del propietario: NOT RUN.
 - NDISAPI/WinpkFilter, driver instalado y captura Windows física: NOT VERIFIED.
