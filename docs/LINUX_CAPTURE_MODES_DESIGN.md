@@ -1,6 +1,6 @@
 # ARGOS Linux capture modes design (ARG-006)
 
-**Status:** CAP-001 direction flags and Linux filtering implemented; PR #19 MERGED, PR CI #266 and post-merge CI #267 PASS (8/8 each). Physical Linux capture remains NOT VERIFIED.  
+**Status:** CAP-001 and CAP-002 source/CI implementations merged; PR #19/#21 and post-merge CI #266/#267/#270/#271 PASS 8/8. Physical Linux capture and ring fault injection remain NOT VERIFIED.  
 **Backend:** AF_PACKET / TPACKET_V3.  
 **Current default intent:** incoming-only, non-promiscuous.  
 **Audited source:** `src/capture/argos_capture_linux.c`.
