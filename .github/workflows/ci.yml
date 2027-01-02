@@ -6,12 +6,12 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Keep only the newest validation for the same branch or pull request.
-# This avoids spending runner minutes on superseded commits without
-# cancelling checks for a different ref.
+# Serialize validations per ref. Superseded pull-request runs may be cancelled,
+# but a push to the canonical main branch must finish all matrix jobs once started.
+# GitHub still retains only one pending run per concurrency group.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
