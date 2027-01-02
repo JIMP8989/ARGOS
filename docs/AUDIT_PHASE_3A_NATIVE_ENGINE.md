@@ -295,6 +295,6 @@ This PR implements the direction-filter configuration and Linux behavior separat
 - Linux incoming-only prefers PACKET_IGNORE_OUTGOING; ENOPROTOOPT is non-fatal, logged, and triggers cBPF fallback. If fallback also fails, capture stats expose ARGOS_CAPTURE_STATS_OUTGOING_NOT_EXCLUDED.
 - Other PACKET_IGNORE_OUTGOING errors fail setup. Outgoing-only uses a cBPF packet-type filter; BOTH installs no direction filter.
 - Windows rejects explicit direction flags as UNSUPPORTED until equivalent behavior exists.
-- Unit tests cover INCOMING/OUTGOING/BOTH parsing, legacy/intermediate struct sizes, unsupported-option fallback policy and fatal non-ENOPROTOOPT errors.
+- Unit tests cover INCOMING/OUTGOING/BOTH parsing, legacy/intermediate struct sizes, unsupported-option fallback policy and fatal non-ENOPROTOOPT errors. CMake adds the cross-platform `argos_capture_config_tests` target.
 
 **Evidence boundary:** implementation is source-level; CI is pending. This is not physical Linux capture evidence. CAP-001 remains NOT ACCEPTED until a Linux host/NIC run verifies packet direction and degraded-mode reporting. This addendum does not close CAP-002 or lifecycle work.
