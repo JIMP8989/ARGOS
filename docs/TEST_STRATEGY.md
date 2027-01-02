@@ -59,7 +59,7 @@ References:
 
 ## 5. CI evidence snapshot
 
-GitHub API audit on 2027-01-02 reported post-merge run #271 completed/success with eight required jobs on `2764c81d2503c924750b7007c904cf7f410b42ef`: Rust, .NET control plane, Bash Ubuntu, Native Ubuntu, Bash macOS, Native Windows, Studio React/TypeScript and PowerShell Windows.
+GitHub API audit on 2027-01-02 reported post-merge run #271 completed/success with eight required jobs on `80c023ab1a9a7c9cb31d0b2c9740ed5d7a99cf49`: Rust, .NET control plane, Bash Ubuntu, Native Ubuntu, Bash macOS, Native Windows, Studio React/TypeScript and PowerShell Windows.
 
 This is PASS for those configured jobs only. It does not prove:
 - real Linux/Windows NIC capture;
@@ -102,6 +102,15 @@ A phase is not accepted until tests cover its producer and real consumer, failur
 
 ## Current main CI and local evidence — 2027-01-02
 
-[Run #271](https://github.com/JIMP8989/ARGOS/actions/runs/53249799096) completed/success with eight jobs: Native Ubuntu, Native Windows, Rust, .NET, Bash Ubuntu, Bash macOS, PowerShell Windows and Studio. Native Windows builds stub, not NDISAPI. Studio runs install/typecheck/build, not live E2E. No job is a physical HP OMEN capture test.
+[Run #275](https://github.com/JIMP8989/ARGOS/actions/runs/53251002281) completed/success with eight jobs: Native Ubuntu, Native Windows, Rust, .NET, Bash Ubuntu, Bash macOS, PowerShell Windows and Studio. Native Windows builds stub, not NDISAPI. Studio runs install/typecheck/build, not live E2E. No job is a physical HP OMEN capture test.
 
 `scripts/verify-local.ps1` runs native configure/build, CTest, Cargo, .NET build/contract and Studio dependency/build with per-step logs. Also run `pwsh ./argos.ps1 test` for orchestrator tests and native ABI self-test. See [local/beta plan](LOCAL_BETA_VALIDATION_PLAN.md).
+
+
+## ARG-018 CI evidence
+
+- Main PR #23 CI run #274 (ID 53250783380): 8/8 PASS.
+- Post-merge main CI run #275 (ID 53251002281): 8/8 PASS.
+- ASan+UBSan and TSan run 53250783441: both Ubuntu jobs PASS, CTest 7/7 each, no sanitizer diagnostics in reviewed logs.
+- Fuzz run 53250783473: HTTP/1, DNS and TLS ClientHello each completed 1,000 iterations (`#1000 DONE`) without crash.
+- These are non-blocking workflows; local HP OMEN L6 and sustained fuzz campaign remain NOT RUN.
