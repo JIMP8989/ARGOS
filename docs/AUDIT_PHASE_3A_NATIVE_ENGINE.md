@@ -297,4 +297,4 @@ This PR implements the direction-filter configuration and Linux behavior separat
 - Windows rejects explicit direction flags as UNSUPPORTED until equivalent behavior exists.
 - Unit tests cover INCOMING/OUTGOING/BOTH parsing, legacy/intermediate struct sizes, unsupported-option fallback policy and fatal non-ENOPROTOOPT errors. CMake adds the cross-platform `argos_capture_config_tests` target.
 
-**Evidence boundary:** implementation is source-level; CI is pending. This is not physical Linux capture evidence. CAP-001 remains NOT ACCEPTED until a Linux host/NIC run verifies packet direction and degraded-mode reporting. This addendum does not close CAP-002 or lifecycle work.
+**CI evidence:** PR #19 run #265 (ID 53247966566) completed 8/8 PASS. The new CTest target passed 6/6 on Windows/macOS runners and 7/7 on Ubuntu (including the Linux-only TPACKET test). **Evidence boundary:** this is source/build/unit evidence, not physical Linux capture. CAP-001 remains NOT ACCEPTED until a Linux host/NIC run verifies packet direction and degraded-mode reporting. This addendum does not close CAP-002 or lifecycle work.
