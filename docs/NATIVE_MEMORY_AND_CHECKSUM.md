@@ -1,65 +1,69 @@
-# Native memory pool and checksum modules
+# Native BufferPool and checksum modules
 
-## Scope and integration status
+**Sources:** `src/core/argos_buffer_pool.*`, `argos_checksum.*`, `argos_icmp.*`.  
+**Integration state:** leaf modules; not all are connected to the live packet pipeline.
 
-This document defines two C++20 facilities:
-- \`argos::memory::BufferPool\`: bounded fixed-size storage.
-- \`argos::checksum\`: Internet checksum calculation and validation.
+## 1. BufferPool
 
-These leaf modules are compiled into the native library, but the packet decoder does not yet call them. Integration requires capture offload metadata and complete IP/TCP datagrams; checking an individual TCP packet before stream reassembly would produce misleading results.
+### Purpose and layout
 
-## BufferPool
+`argos::memory::BufferPool` provides bounded fixed-size storage for packet/reassembly workloads. Construction validates non-zero dimensions, alignment and multiplication overflow, then allocates:
+1. one contiguous byte arena;
+2. a free-slot index vector reserved to full capacity;
+3. allocation-state bytes;
+4. 64-bit generation counters.
 
-### Memory layout and construction
+The configured block size is usable payload capacity; alignment padding is internal.
 
-The constructor validates non-zero dimensions, rounds each slot stride to \`alignof(std::max_align_t)\`, checks multiplication/alignment overflow, and allocates:
-1. One contiguous byte arena.
-2. A vector of free slot indices with full capacity reserved.
-3. One allocation-state byte and one 64-bit generation counter per slot.
+### Acquire/release contract
 
-The requested block size is the usable byte count. Padding belongs to the internal stride and is not exposed as extra capacity.
+- `acquire()` locks the pool, removes a free slot, increments its generation and returns `BufferHandle{data,index,generation}`.
+- Exhaustion returns an empty handle; it must not allocate an unbounded fallback.
+- `release()` validates slot index, exact pointer, allocated state and generation.
+- Stale/double/foreign/interior releases are rejected.
+- A slot is retired rather than allowing generation wrap.
+- Owner must stop/join all users before destroying the pool.
 
-### Acquire/release and ownership
+### Concurrency choice
 
-\`acquire()\` locks the pool, removes one free index, advances that slot's generation and returns \`BufferHandle{data,index,generation}\`. Exhaustion returns an empty handle. \`release()\` validates index, exact address, allocated state and generation before returning the index.
+The implementation uses a mutex-protected O(1) free list. It is thread-safe for its documented operations but is **not lock-free or wait-free**. A lock-free stack would require a sound reclamation protocol; a tagged head alone does not make concurrent node-link access safe.
 
-The generation token matters: a raw pointer alone cannot distinguish an old duplicate release arriving after the same address has already been reallocated. The stale token is rejected even after reuse. A slot is retired rather than allowing its 64-bit generation to wrap.
+## 2. Checksum
 
-All free-list storage is reserved at construction, so successful acquire/release operations do not grow a container or allocate memory. The owner must stop/join users before destroying the pool.
+`argos::checksum` implements Internet one's-complement checksum arithmetic over network-order octets, following [RFC 1071](https://www.rfc-editor.org/rfc/rfc1071). It preserves word alignment across spans and pads a final odd octet on the right.
 
-### Why mutex instead of the submitted lock-free stack?
-
-The original design stored next pointers inside the blocks. A concurrent pop could read that link while a release overwrote it; a tagged head alone does not establish safe node access/reclamation. A proven lock-free implementation would need a separate reclamation protocol and platform assumptions. ARGOS currently has no such abstraction. This implementation chooses an auditable O(1) critical section, eliminates ABA and reports honestly: thread-safe, not lock-free, and not wait-free.
-
-## Checksum module
-
-\`internet_checksum\` implements RFC 1071 one's-complement arithmetic over network-order octets. Its accumulator preserves word alignment across spans and pads a final odd octet on the right. \`transport_checksum\` combines the pseudo-header and transport bytes while treating the checksum field as zero.
-
-Validation checks pseudo-header family, protocol number, reserved bytes and length. TCP also validates its data offset; UDP validates its own length field. Incomplete or inconsistent context is not accepted as valid.
+Transport checksum validation combines pseudo-header and transport bytes while treating the checksum field as zero. Validation checks family, protocol, reserved bytes and length; TCP data offset and UDP length are validated.
 
 ### Offload and protocol policy
 
-\`OffloadState::Offloaded\` is returned only when the capture backend explicitly reports offload. Unknown metadata is not evidence of offload, so software validation proceeds. A backend must never infer offload solely from a zero field.
-
-- UDP checksum zero means \`NotPresent\` for IPv4 (RFC 768).
-- UDP/IPv6 requires a checksum by default (RFC 8200); zero is rejected unless the caller explicitly enables the narrowly scoped tunnel exception defined by RFC 6935/6936.
+- `OffloadState::Offloaded` is used only when backend metadata explicitly reports offload.
+- Unknown offload metadata is not proof of offload; perform software validation.
+- UDP checksum zero is NotPresent for IPv4 (RFC 768).
+- UDP/IPv6 checksum is required by default (RFC 8200); zero is rejected unless a narrowly scoped tunnel exception is explicitly enabled under RFC 6935/6936.
 - TCP checksum is mandatory (RFC 9293).
+- A checksum detects accidental corruption; it is not cryptographic authentication.
 
-### Boundaries
+### Caller responsibilities
 
-- IPv4 header validation receives exactly the IHL-sized header, not the full IP packet.
-- TCP/UDP validation receives the complete upper-layer segment/datagram and its matching pseudo-header.
-- IPv6 extension-header parsing and jumbogram policy belong to the caller.
-- A checksum is an error-detection mechanism, not cryptographic authentication.
+- IPv4 header validator receives exactly IHL-sized header.
+- TCP/UDP validation receives the complete segment/datagram and matching pseudo-header.
+- IPv6 extension parsing and jumbogram policy are caller responsibilities.
+- Do not validate a partial TCP fragment as if it were a complete segment.
+- NIC checksum offload may affect captured checksum fields; source metadata must be trustworthy.
 
-## Tests and local commands
+## 3. ICMP module
 
-The independent native suites cover pool bounds, alignment, exhaustion, foreign/interior and stale handles, exact accounting, concurrent reuse, RFC 1071 vector, IPv4 header validation, TCP validation and UDP IPv4/IPv6 zero-checksum policy.
+`argos_icmp` is a standalone parser/classifier. The live engine does not yet integrate it into normalized event output. Keep parsing bounded, distinguish ICMPv4 from ICMPv6, validate minimum lengths and do not treat echo payload as trusted application data.
 
-\`\`\`sh
+## 4. Tests and verification
+
+Authored native suites cover BufferPool bounds/alignment/exhaustion, stale and invalid handles, accounting and concurrent reuse; checksum RFC vectors, IPv4 header, TCP and UDP zero-checksum policy; and ICMP parser cases.
+
+Source tests are not execution evidence. Run:
+```sh
 cmake -S . -B build -DARGOS_BUILD_TESTS=ON
 cmake --build build --config Release --parallel
-ctest --test-dir build --output-on-failure
-\`\`\`
+ctest --test-dir build -C Release --output-on-failure
+```
 
-ASan/TSan should be run separately on supported environments. A normal test pass is not sanitizer evidence.
+ASan/UBSan and TSan must be separate builds on supported toolchains. Record exact compiler, OS, flags, SHA, command, exit code and sanitizer logs.

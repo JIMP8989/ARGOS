@@ -1,79 +1,99 @@
-# ARGOS — Estrategia de pruebas y evidencia
+# ARGOS test strategy and evidence policy
 
-## Clasificación obligatoria
+## 1. Result vocabulary
 
-- **PASS:** ejecución real con comando, commit, entorno y resultado.
-- **FAIL:** prueba ejecutada que detectó un defecto.
-- **NOT RUN:** no ejecutada.
-- **BLOCKED:** no pudo ejecutarse por infraestructura/dependencia.
-- **SIMULATED:** doble de prueba o fixture; no equivale a hardware real.
-- **VERIFIED:** evidencia revisada y vinculada al artefacto.
-- **ACCEPTED:** criterios de aceptación completos aprobados.
+- **PLANNED:** not yet implemented.
+- **IMPLEMENTED:** source exists; tests may not exist or run.
+- **PARTIAL:** only part of contract exists.
+- **PASS:** test executed with command, commit, environment and exit status.
+- **FAIL:** test executed and detected a defect.
+- **NOT RUN:** not executed in stated environment.
+- **BLOCKED:** infrastructure, permission or dependency prevented execution.
+- **SIMULATED:** fixture, mock or test double; not real hardware/capture.
+- **VERIFIED:** evidence inspected and tied to artifact.
+- **ACCEPTED:** owner-approved functional, integration, security and operational gates met.
 
-## Matriz mínima por capa
+Never infer PASS from source inspection, successful configuration, a green unrelated CI job or a mocked test.
 
-| Capa | Pruebas requeridas |
+## 2. Test layers
+
+| Layer | Required cases |
 |---|---|
-| Capture | ring wrap, packet loss counters, malformed block metadata, callback lifetime, concurrent stop, permission failure |
-| Decoder | truncation en cada offset, longitudes inconsistentes, VLAN depth, IPv4 options, IPv6 extension limit, fuzz |
-| IP reassembly | out-of-order, exact duplicate, partial overlap, conflicting final length, expiry, context/memory cap |
-| TCP reassembly | ordered, out-of-order, retransmit, duplicate, overlap, gap, wrap-around, SYN/FIN, RST, idle expiry, per-flow/global cap |
-| Flow manager | bidirectional canonical key, ID stability, concurrent insert/remove, global limit, stale eviction, pagination/filter consistency |
-| Rust parsers | valid/incomplete/malformed, limits, compression loops, fragmented records, ABI offset validation |
-| ABI/.NET | version/struct size, invalid handles, lifecycle, cancellation, native load failures |
-| REST/WS | loopback default, validation, status codes, reconnect, event ordering, slow clients, bounded queues |
-| Storage/export | transaction recovery, rotation, disk full, schema migration, PCAP/PCAPNG parse-back |
-| Studio | loading/empty/error, stale data, disconnect/reconnect, pause display without stopping capture, export cancellation |
-| Release | clean install, manifest/hash, SBOM, dependency/license audit, uninstall/rollback |
+| Capture | malformed TPACKET block/packet metadata, ring wrap, timeout, syscall failures, drop/freeze counters, callback lifetime, concurrent stop, permission failure, partial setup rollback |
+| Decoder | truncation at each header boundary, length mismatch, VLAN depth, IPv4 options/fragments, IPv6 extension limits, jumbogram policy, malformed offsets, fuzz |
+| BufferPool | bounds, alignment, exhaustion, stale/foreign/interior/double release, accounting, concurrent reuse, destroy-after-join |
+| IP reassembly | out-of-order, duplicate, overlap, final length, expiry, memory/context/fragment caps, IPv6 RFC overlap behavior, lease release |
+| TCP reassembly | sequence order/wrap, retransmit, overlap, gap, SYN/FIN/RST, midstream, tuple reuse, timeout, per-flow/global caps |
+| Flow Manager | bidirectional key, generation, concurrent insert/remove, stale eviction, filtering/pagination consistency |
+| Rust parsers | valid/incomplete/malformed, limits, compression loops, framing ambiguity, segmented stream integration, FFI pointer/size validation |
+| ABI/.NET | ABI version, struct sizes, invalid handles, lifecycle, cancellation, native load failure, JSON stdout contract |
+| REST/WS (future) | loopback default, auth, validation, rate limits, reconnect, ordering, slow clients, bounded queues |
+| Storage/export (future) | transaction recovery, schema migration, rotation, disk full, quotas, PCAP/PCAPNG parse-back |
+| Studio | demo/live separation, loading/empty/error/offline/stale, reconnect, keyboard, reduced motion, export cancellation |
+| Release | clean install, upgrade, uninstall, rollback, manifest/hash, SBOM, signature/provenance |
 
-## Reproducibilidad
+## 3. Repository test inventory at audit
 
-Toda evidencia debe incluir commit SHA exacto, OS y versión, compilador/runtime, configuración, comando literal, código de salida, resumen, logs y limitaciones. Distinguir SIMULATED de hardware real.
+Tracked test sources include:
+- `tests/native/test_engine.cpp`
+- `tests/native/test_buffer_pool.cpp`
+- `tests/native/test_checksum.cpp`
+- `tests/native/test_icmp.cpp`
+- `tests/native/test_ip_reassembly.cpp`
+- Rust unit tests in `rust/src/lib.rs`
+- `dotnet/Argos.Control.Tests/Program.cs` (small JSON/text banner contract test)
 
-## Sanitizadores
+CMake builds native test executables for engine, BufferPool, checksum, IP reassembly and ICMP. CI also has Rust, .NET, orchestrator and Studio jobs. No tracked fuzz harness/corpus or benchmark suite was present in the audited tree.
 
-ASan+UBSan y TSan se ejecutan en configuraciones separadas. No afirmar TSan disponible en Windows ni mezclar TSan con ASan. El soporte real depende del compilador, runtime y host.
+## 4. Sanitizers and fuzzing
 
-## Estado verificado — run #238
+CMake exposes separate ASan+UBSan and TSan configurations. They are mutually exclusive in this project; TSan is explicitly not configured for Windows. Actual support depends on compiler, target and runtime.
 
-**Commit:** `ae7fc8ec2fbe89c673efeb542b6c03ab271a4472`  
-**Resultado global:** PASS, 8/8 jobs. [Ejecución](https://github.com/JIMP8989/ARGOS/actions/runs/53201671379)
+Rust fuzzing can use cargo-fuzz/libFuzzer where LLVM sanitizer/toolchain support is available. Keep fuzz targets and corpus isolated from production workspace if needed. Run on supported OS/toolchains; do not assume every sanitizer/fuzzer works on every GitHub runner.
 
-- Native Ubuntu: configure/build y CTest 5/5 PASS.
-- Native Windows: configure/build y CTest 5/5 PASS.
-- Rust: Cargo tests PASS.
-- Bash orchestrator Ubuntu y macOS: build C/C++/Rust/.NET, CTest 5/5, 13 tests Rust y ABI smoke test PASS en ambos.
-- PowerShell orchestrator Windows: parser, build, CTest 5/5, 13 tests Rust, ABI smoke test y comando `interfaces` PASS.
-- .NET control plane: build y contrato JSON PASS.
-- ARGOS Studio: instalación, TypeScript check y build de producción PASS.
+References:
+- [Rust cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz)
+- [Rust sanitizer support](https://doc.rust-lang.org/unstable-book/compiler-flags/sanitizer.html)
 
-Los runs anteriores con `runner_id=0` y `steps=[]` no alcanzaban un runner. Tras hacer público el repositorio y reintentar, GitHub asignó runners; el run #238 ejecutó todos los jobs. No se afirma un saldo concreto de minutos ni una causa de billing confirmada.
+## 5. CI evidence snapshot
 
-## Límites de aceptación
+GitHub API audit on 2027-01-02 reported run #246 completed/success with eight required jobs on `687d875b741e99b80d5cc1094752ac64a9a61a78`: Rust, .NET control plane, Bash Ubuntu, Native Ubuntu, Bash macOS, Native Windows, Studio React/TypeScript and PowerShell Windows.
 
-El run #238 no demuestra:
-- NDISAPI/WinpkFilter ni captura Windows física.
-- Captura Linux con permisos/capacidades reales.
-- Rendimiento sostenido 1 Gbps, latencia p99 o RSS bajo carga.
-- TCP reassembly, Flow Manager, fuzzing o benchmarks.
-- Ejecución de los scripts locales en el HP OMEN.
+This is PASS for those configured jobs only. It does not prove:
+- real Linux/Windows NIC capture;
+- NDISAPI/WinpkFilter operation;
+- packet loss under load;
+- TCP reassembly or Flow Manager;
+- fuzz/sanitizer coverage not explicitly executed in the workflow;
+- 1 Gbps, p99, RSS or soak targets;
+- release installation or owner acceptance.
 
-La prueba sintética de lifecycle y CTest PASS no sustituyen pruebas de integración de captura física, estrés y concurrencia con dispositivos reales.
+## 6. Evidence record template
 
-## Verificación local integral
+For every meaningful PASS/FAIL, record:
+- repository and exact commit SHA;
+- UTC timestamp;
+- OS build, architecture, CPU and NIC/driver when relevant;
+- compiler/runtime/dependency versions;
+- exact command and arguments;
+- configuration flags and fixture/corpus hash;
+- exit code and test counts;
+- artifact/log path or GitHub run/job URL;
+- known limitations and untested cases.
 
-Los scripts `scripts/verify-local.ps1` (PowerShell 7+) y `scripts/verify-local.sh` (Linux/macOS) ejecutan CMake configure/build, CTest, Cargo, .NET, contrato .NET y build de Studio. Guardan logs por paso y un resumen con estado/código de salida.
+## 7. Local verification commands
 
-Windows:
-
+Official orchestrators:
 ```powershell
 pwsh -NoProfile -File scripts/verify-local.ps1
 ```
-
-Linux/macOS:
 
 ```sh
 bash scripts/verify-local.sh
 ```
 
-La ejecución en HP OMEN continúa NOT RUN. No confundir CI en runners GitHub con validación en el equipo físico del propietario.
+These scripts run the configured build/test stack and collect logs. A successful run on a GitHub runner is not a run on the owner's physical machine. Record the actual output; do not state local hardware validation unless it was executed on that hardware.
+
+## 8. Acceptance boundary
+
+A phase is not accepted until tests cover its producer and real consumer, failure/rollback paths, resource limits and security implications. The owner explicitly accepts the scoped capability/version. A green CI pipeline is necessary but not sufficient for product GO.

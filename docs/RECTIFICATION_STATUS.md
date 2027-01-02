@@ -1,131 +1,136 @@
-# ARGOS — Estado de rectificación técnica
+# ARGOS technical rectification status
 
-**Corte:** 2027-01-02 00:45 UTC  
-**Commit de CI más reciente verificado:** `b4f1965f0138431774a35498994e30e9efdd9fd5`  
-**Rama canónica:** `main`  
-**Visibilidad del repositorio:** pública  
-**Fuente de verdad de capacidades:** `docs/IMPLEMENTATION_CATALOG.md`.
+**Audit date:** 2027-01-02  
+**Audited canonical main SHA:** `687d875b741e99b80d5cc1094752ac64a9a61a78`  
+**Repository:** `JIMP8989/ARGOS` (public)  
+**Scope:** repository source/documentation review and GitHub metadata; no local build or physical hardware test was run in this audit.
 
-## Resumen ejecutivo
+## 1. Executive verdict
 
-La consolidación está realizada: PR #2–#9, #11 y #12 están MERGED en `main`; PR #10 fue cerrada como supersedida. No hay PRs abiertas.
+**Engineering foundation: verified. Production readiness: NO-GO / NOT ACCEPTED.**
 
-**CI: PASS — 8/8 jobs** en [run #245](https://github.com/JIMP8989/ARGOS/actions/runs/53224457152), ejecutado sobre `b4f1965f0138431774a35498994e30e9efdd9fd5`. Los ocho jobs terminaron `success`. El run #245 valida la instalación reproducible de ARGOS Studio y las versiones Node.js 24 de las acciones; #240 permanece como antecedente 8/8 PASS.
+The repository has a working multi-language build/CI foundation and implemented leaf components. The main data path is still incomplete: IP reassembly is isolated, TCP reassembly and Flow Manager are absent, protocol parsers consume individual packet payloads, the .NET host is CLI-only, and Studio dashboard data is simulated.
 
-El bloqueo anterior ocurrió antes de asignar runners: jobs con `runner_id=0` y `steps=[]`. Tras cambiar el repositorio a público y reintentar, GitHub asignó runners y ejecutó los pasos. Esto confirma que el bloqueo de ejecución dejó de reproducirse en el repositorio público; no demuestra el saldo exacto de facturación/minutos de la cuenta.
+## 2. GitHub governance snapshot (API read, 2027-01-02)
 
-## Estado de hallazgos
-
-| ID | Estado | Evidencia y límite |
+| Check | Observed result | Classification |
 |---|---|---|
-| ARG-001 | PASS — CI OPERATIVA | Run #240: 8/8 jobs PASS sobre `fe89da1a054c2585606f81b89b0e93f2ed175f76`. |
-| ARG-002 | MITIGADO — NDISAPI NOT VERIFIED | Transparencia integrada. Captura Windows real, SDK, driver WinpkFilter y hardware NOT VERIFIED. |
-| ARG-003 | DISEÑO DOCUMENTADO | `docs/TCP_REASSEMBLY_DESIGN.md` integrado. TCP reassembly y Flow Manager siguen NOT IMPLEMENTED. |
-| ARG-004 | NOT IMPLEMENTED | Flow Manager sigue PLANNED. |
-| ARG-005 | PARCIAL / DEMO | Studio continúa en modo demo/mock, sin API real. |
-| ARG-006 | DISEÑO DOCUMENTADO | `docs/LINUX_CAPTURE_MODES_DESIGN.md` integrado. Modos configurables y BPF siguen NOT IMPLEMENTED. |
-| ARG-007 | PARCIAL | IP reassembly existe aislado; integración completa al decoder NOT IMPLEMENTED. |
-| ARG-008 | PARCIAL | Checksum e ICMP existen aislados; integración completa al pipeline NOT IMPLEMENTED. |
-| ARG-009 | MERGED — TESTED | CMake/build y CTest PASS en Ubuntu y Windows; 5/5 pruebas en cada plataforma. |
-| ARG-010 | IMPLEMENTADO — TEST SINTÉTICO PASS | Guard de ciclo de vida, `argos_engine_try_destroy` y hooks de captura integrados. Suite nativa PASS en Ubuntu y Windows; la prueba sintética no sustituye validación de captura física/concurrencia de hardware. |
-| ARG-011 | NOT IMPLEMENTED | No existe Flow Manager ni deduplicación por flujo. |
-| ARG-012 | MERGED — TESTED | .NET build y contrato JSON PASS; smoke test ABI .NET–nativa PASS en orquestadores. |
-| ARG-013 | DOCUMENTACIÓN MERGED | Documentación integrada; grep automatizado de aceptación NOT RUN. |
-| ARG-014 | PASS — INSTALACIÓN REPRODUCIBLE | `argos-studio/package-lock.json` integrado; run #245 ejecuta `npm ci`, TypeScript y Vite, y comprueba que el lockfile no cambia antes ni después del build. Recharts 2.15.4 aún emite advertencia de dependencia obsoleta. |
-| ARG-015 | NOT IMPLEMENTED | SBOM, firma y provenance pendientes. |
-| ARG-016 | MERGED — NOT VERIFIED | `/dist/` añadido a Git ignore; `git check-ignore` NOT RUN. |
-| ARG-017 | NOT IMPLEMENTED | Benchmark reproducible pendiente. |
-| ARG-018 | NOT IMPLEMENTED | Fuzzing integrado en CI pendiente. |
+| `main` HEAD | `687d875b741e99b80d5cc1094752ac64a9a61a78` | VERIFIED |
+| Branch protection flag | `protected: true` | VERIFIED |
+| Ruleset | ID `31068232`, `Protect main`, enforcement `active` | VERIFIED |
+| Ruleset target | `~DEFAULT_BRANCH` | VERIFIED |
+| Bypass actors | empty; `current_user_can_bypass=never` | VERIFIED |
+| Rules | deletion, non_fast_forward, pull_request, required_status_checks | VERIFIED |
+| PR approval | one approval; stale approval dismissal enabled | VERIFIED |
+| Required checks | strict mode, eight contexts | VERIFIED |
+| Open PRs | zero in audit query | VERIFIED |
+| Remote branches | `main` only before documentation work branch was created; see note below | VERIFIED AT QUERY TIME |
+| CI run #246 | completed/success, 8/8 jobs on SHA `687d875...` | PASS (CI jobs only) |
+| Functional direct-push rejection | no real Git client test in this audit | NOT VERIFIED |
+| Functional force-push rejection | no real divergent force-push test in this audit | NOT VERIFIED |
 
-## PRs consolidadas
+Required check contexts:
+1. `Rust`
+2. `.NET control plane`
+3. `Bash orchestrator (ubuntu-latest)`
+4. `Native (ubuntu-latest)`
+5. `Bash orchestrator (macos-latest)`
+6. `Native (windows-latest)`
+7. `ARGOS Studio (React / TypeScript)`
+8. `PowerShell orchestrator (windows-latest)`
 
-- PR #2–#6: MERGED previamente por el propietario.
-- PR #7 (verificadores locales), #8 (diseño TCP), #9 (diseño de captura Linux), #11 (ARG-010) y #12 (actualización documental): MERGED por el propietario.
-- PR #10: CLOSED sin merge; supersedida por PR #11.
-- PRs abiertas: ninguna.
+The API's legacy `protection.enabled=false` field does not override the active ruleset; the branch endpoint reports `protected=true`. A ruleset configuration read is not a functional enforcement test. Previous connector attempts to move main refs returned `UNKNOWN Action failed`; that response is not proof of a protected-branch rejection.
 
-La fusión integra contenido en `main`; la aceptación de cada capacidad se determina por sus pruebas y límites, no por el estado de la PR.
+**Documentation update branch:** `docs/reconciliation-2027-01` was created from the audited main SHA for this documentation-only PR. It is not a canonical branch and is not merged. The branch inventory is therefore expected to include it until the PR is reviewed/merged and the branch is removed.
 
-## Rectificación CI/CD — ejecuciones recientes
+## 3. Repository audit scope
 
-| Run | Commit | Resultado | Observación |
+Recursive Git tree at the audited SHA: 66 tracked files. Inspected:
+- root README, contribution and security policy;
+- all 12 files under `docs/`;
+- CMake and GitHub Actions workflow;
+- C ABI header and engine/decoder;
+- Linux and optional Windows capture adapters;
+- BufferPool, checksum, ICMP and IP reassembly source;
+- Rust parser and internal FFI;
+- .NET CLI and its contract test;
+- Studio App, API probe and mock fixtures;
+- native tests and local verification scripts.
+
+This was source review through GitHub; no source was compiled or executed locally during this audit.
+
+## 4. Functional capability status
+
+| Subsystem | Status | What the source establishes | What remains |
 |---|---|---|---|
-| [#237](https://github.com/JIMP8989/ARGOS/actions/runs/53201490346) | `2e6834478651c858798afda42f8e4eb18790f883` | FAILURE | Windows linker: `argos_protocol.lib` dejó sin resolver `WakeByAddressSingle`, `WakeByAddressAll` y `WaitOnAddress`. |
-| [#238](https://github.com/JIMP8989/ARGOS/actions/runs/53201671379) | `ae7fc8ec2fbe89c673efeb542b6c03ab271a4472` | 8/8 PASS | La corrección CMake enlaza `synchronization` para `argos_engine`; valida el cierre del fallo de enlace de #237. |
-| [#239](https://github.com/JIMP8989/ARGOS/actions/runs/53208963148) | `8579fa08aa4e34aa7f1f6535b49622cc3ec5629d` | 8/8 PASS | La primera tentativa tuvo un job macOS cancelado; la segunda tentativa completó 8/8. La causa exacta de la cancelación inicial no quedó disponible en los logs recuperables. |
-| [#240](https://github.com/JIMP8989/ARGOS/actions/runs/53222717117) | `fe89da1a054c2585606f81b89b0e93f2ed175f76` | 8/8 PASS | Valida la política de concurrencia ajustada en `main`: los pushes no cancelan una ejecución ya iniciada; los PR sí permiten cancelar ejecuciones supersedidas. |
+| Linux capture | IMPLEMENTED / NOT ACCEPTED | AF_PACKET, TPACKET_V3, mmap ring, poll worker, packet/drop/freeze counters | malformed ring fault injection, syscall error policy, real NIC load/loss, stop races |
+| Windows capture | PARTIAL / NOT VERIFIED | optional NDISAPI adapter source | pinned SDK/import lib, driver and Windows host validation |
+| macOS capture | UNSUPPORTED | stub | live backend |
+| Decoder | PARTIAL | Ethernet/VLAN, IPv4, bounded IPv6 extensions, TCP/UDP metadata | reassembly and protocol pipeline integration |
+| BufferPool | IMPLEMENTED leaf | bounded arena, generational handles | sanitizer/soak evidence and integration |
+| Checksum | IMPLEMENTED leaf | RFC 1071 arithmetic and transport validation | complete datagram/offload integration |
+| ICMP | IMPLEMENTED leaf | parser/classifier | engine/event integration |
+| IP reassembly | IMPLEMENTED isolated | bounded payload assembly, interval limits, expiry, overlap policy | decoder adapter, engine ownership, expiry scheduling, all-path release |
+| TCP reassembly | NOT IMPLEMENTED | design document only | implementation and tests |
+| Flow Manager | NOT IMPLEMENTED | no source module | implementation and tests |
+| Rust HTTP/DNS/TLS | PARTIAL | bounded packet-payload parsers | reconstructed streams, complete protocol framing |
+| .NET | PARTIAL | CLI, P/Invoke, stats and capture controls | API host, sessions, auth, event service |
+| Studio | DEMO / SIMULATED | UI shell, fixtures, health probe | live API/WS, real data stores, E2E |
+| Storage/export | NOT IMPLEMENTED | no production writers | SQLite, JSONL, PCAP/PCAPNG, Prometheus |
+| Fuzzing | NOT IMPLEMENTED | no tracked harness/corpus | targets, CI and retained regression corpus |
+| Sanitizers | PARTIAL | CMake options for ASan/UBSan and TSan | execute on supported runners and retain logs |
+| Benchmarks | NOT RUN / NOT IMPLEMENTED | no tracked benchmark suite | reproducible throughput, drops, CPU, RSS, p99 and soak |
+| Release | NOT IMPLEMENTED | orchestrators and build scripts | SBOM, license audit, packaging, hashes, signing, provenance, rollback |
 
-El cambio de concurrencia se encuentra en [`fe89da1`](https://github.com/JIMP8989/ARGOS/commit/fe89da1a054c2585606f81b89b0e93f2ed175f76). La causa de #237 y la validación posterior #238 están diferenciadas de la incidencia de cancelación observada en #239; no se atribuye a esta última una causa no demostrada.
+## 5. Phase 3A findings and investigation queue
 
-## Evidencia CI histórica — run #238
+These are source-review findings and risks, not all confirmed runtime defects.
 
-| Job | Resultado | Alcance comprobado |
-|---|---|---|
-| Rust | PASS | `cargo test --manifest-path rust/Cargo.toml --locked` |
-| Bash orchestrator (Ubuntu) | PASS | Build C/C++/Rust/.NET, CTest 5/5, Rust 13 tests y smoke test ABI |
-| ARGOS Studio | PASS | `npm install`, TypeScript check y Vite production build |
-| .NET control plane | PASS | .NET 8 build y contrato JSON |
-| Bash orchestrator (macOS) | PASS | Build, CTest 5/5, Rust 13 tests y smoke test ABI |
-| PowerShell orchestrator (Windows) | PASS | Sintaxis, build, CTest 5/5, Rust 13 tests, .NET/ABI y comando `interfaces` |
-| Native (Windows) | PASS | CMake configure/build y CTest 5/5 |
-| Native (Ubuntu) | PASS | CMake configure/build y CTest 5/5 |
+### Confirmed architectural gaps
+- Decoder does not invoke IP reassembler.
+- TCP reassembly and Flow Manager have no implementation.
+- Rust parsers are called with packet payloads, not reconstructed streams.
+- .NET has no REST/WS host or session manager.
+- Studio imports dashboard/flow/event values from `src/lib/mock.ts`; `api.ts` probes only `/health`.
+- Windows capture is optional and unvalidated.
+- No benchmark/fuzz corpus/release packaging is tracked.
 
-El smoke test informó ABI `0x00020000` y layouts: EngineConfig=16, CaptureConfig=20, PacketInfo=68, EngineStats=112, CaptureStats=48.
+### High-priority source risks to reproduce
+1. Linux TPACKET block and packet metadata: validate offsets, lengths, alignment, block bounds, packet-count consistency and malformed ring recovery.
+2. Linux capture setup: `PACKET_IGNORE_OUTGOING` result is ignored in current source; verify actual semantics and fail/diagnose when requested behavior cannot be established.
+3. Worker shutdown and ownership: race stop, engine destroy, callback, worker exit, ring unmap and stats retrieval.
+4. Capture statistics: define exact semantics of packets delivered vs kernel packets/drops/freeze counts; detect counter reset and read failures.
+5. Decoder fragment metadata: verify IPv4 offset/MF/ID and IPv6 Fragment Next Header/offset/ID; prevent non-initial payload from being treated as a transport header.
+6. IP reassembly: test integration descriptor, IPv6 overlap discard, duplicate policy, timeout, context exhaustion and lease release on all paths.
+7. Windows adapter: verify handle ownership, thread termination, driver mode reset, event cleanup and SDK compatibility on a real host.
 
-## Fase 2 — reproducibilidad de Studio y endurecimiento CI/CD
+## 6. Studio dependency/build observations
 
-**Commit de implementación:** [`b4f1965`](https://github.com/JIMP8989/ARGOS/commit/b4f1965f0138431774a35498994e30e9efdd9fd5)  
-**CI final:** [run #245](https://github.com/JIMP8989/ARGOS/actions/runs/53224457152) — 8/8 jobs PASS.
+The inspected `package.json` declares React 18, Vite 6 and Recharts `^2.15.0`. The lockfile/build observations recorded in prior status notes included Recharts 2.15.4, esbuild install-script approval and a 919.10 kB Vite chunk. Those measurements are historical build observations, not re-measured in this source audit. Do not upgrade Recharts or alter npm script policy without inspecting the actual lockfile, APIs, changelog and CI behavior. Add route-level/lazy chunking only with measured bundle analysis and regression tests.
 
-### Reproducibilidad ARGOS Studio
+## 7. Acceptance gates
 
-- Lockfile versionado: `argos-studio/package-lock.json`, lockfileVersion 3, incorporado en [`963ad61`](https://github.com/JIMP8989/ARGOS/commit/963ad61f0c07f3255f3fbbcdc805ddc90de05bc9).
-- Generación en runner GitHub: Node.js 24.24.0 / npm 11.21.3.
-- Instalación limpia: `npm ci --no-audit --no-fund` — PASS, 208 paquetes instalados.
-- TypeScript `tsc --noEmit` y Vite production build — PASS.
-- Verificación del lockfile antes y después del build — PASS; sin cambios en `package-lock.json`.
-- El job de Studio no usa caché automática de npm.
+- **Capture:** ring fault tests, lifecycle stress, kernel/interface drop accounting, physical NIC validation.
+- **IP:** end-to-end fragment adapter and complete/invalid/overlap/expiry/cap tests.
+- **TCP/flows:** sequence, retransmission, overlap, gaps, wrap, FIN/RST, timeout, reuse and memory caps.
+- **Protocols:** segmented HTTP/DNS/TLS fixtures, parser limits, fuzz and ambiguity handling.
+- **Control plane:** sessions, cancellation, API validation, loopback default, auth and bounded WS backpressure.
+- **Studio:** no mock in live mode; E2E, empty/loading/error/reconnect/accessibility.
+- **Security:** fuzz, sanitizer, dependency/license audit, secret redaction and threat review.
+- **Performance:** repeatable workload, NIC/driver/OS/compiler details, pps/throughput, drop counters, CPU, RSS, p50/p95/p99, duration and confidence.
+- **Release:** clean install/upgrade/uninstall, SBOM, hashes, signature/provenance and rollback.
+- **Owner acceptance:** explicit acceptance for a named version and support matrix.
 
-### GitHub Actions
+## 8. Sources and evidence
 
-- `actions/checkout@v7`, `actions/setup-node@v7` y `actions/setup-dotnet@v6`.
-- Node.js 24 configurado explícitamente en Studio.
-- Permiso global del workflow: `contents: read`; no se conceden permisos de escritura en el CI ordinario.
-- Se conservó la concurrencia: los pushes a `main` no cancelan una ejecución iniciada y los PR supersedidos sí pueden cancelarse.
-- Se inspeccionaron los logs de los ocho jobs de #245: no aparece la advertencia de deprecación Node.js 20 de las acciones que existía con checkout/setup-node/setup-dotnet v4.
+- [Repository](https://github.com/JIMP8989/ARGOS)
+- [CI run #246](https://github.com/JIMP8989/ARGOS/actions/runs/53224760847)
+- [Protect main ruleset](https://github.com/JIMP8989/ARGOS/rules/31068232)
+- [RFC 9293 TCP](https://www.rfc-editor.org/rfc/rfc9293)
+- [RFC 8200 IPv6](https://www.rfc-editor.org/rfc/rfc8200)
+- [RFC 8900 fragmentation considerations](https://www.rfc-editor.org/rfc/rfc8900)
+- [Linux PACKET_MMAP](https://docs.kernel.org/networking/packet_mmap.html)
+- [Rust cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz)
+- [Microsoft NDIS filter installation](https://learn.microsoft.com/windows-hardware/drivers/network/ndis-filter-driver-installation)
 
-### Advertencias técnicas que permanecen
-
-- npm informa que `recharts@2.15.4` pertenece a la rama 2.x inactiva; migración a Recharts 3 NOT RUN.
-- npm informa que el script de instalación de `esbuild@0.25.12` no tiene aún una aprobación explícita en `allowScripts`; el build pasa, pero la política de scripts requiere revisión y aprobación versionada.
-- Vite informa un chunk JavaScript de 919.10 kB sin comprimir (268.21 kB gzip), superior al umbral de 500 kB. Code splitting y optimización de bundle NOT IMPLEMENTED; no se silenció ni elevó el umbral.
-
-### Protección de main
-
-- La API de ramas informa `protected=false` para `main`.
-- La consulta de rulesets devuelve una lista vacía.
-- Resultado: **BLOCKED / NOT CONFIGURED**. La conexión GitHub disponible no expone una operación de escritura para configurar branch protection/rulesets. No se afirma que exista protección efectiva ni se modificaron controles para eludirla.
-
-### Alcance de aceptación
-
-Fase 1 (lockfile, npm ci, instalación limpia y build reproducible): **PASS**.  
-Fase 2 (acciones Node 24, permisos de solo lectura y caché npm desactivada): **PASS**, con las advertencias de dependencias indicadas arriba.  
-Fase 3 (protección efectiva de main): **BLOCKED**.  
-Las fases de ampliación de pruebas, seguridad y distribución siguen pendientes; CI 8/8 no acredita por sí solo captura física, empaquetado instalable ni rendimiento de producción.
-
-## Verificación pendiente / límites
-
-Los siguientes puntos siguen fuera de lo que demuestra el run #240:
-
-- Ejecución de los verificadores en el HP OMEN del propietario: NOT RUN.
-- NDISAPI/WinpkFilter, driver instalado y captura Windows física: NOT VERIFIED.
-- Captura física Linux con permisos/capacidades reales: NOT RUN.
-- Rendimiento sostenido 1 Gbps, latencia p99 y consumo RSS: NOT MEASURED.
-- TCP stream reassembly, Flow Manager, fuzzing y benchmarks: NOT IMPLEMENTED.
-- `git check-ignore` para `/dist/` y grep de aceptación ARG-013: NOT RUN.
-
-La suite CTest valida las pruebas nativas existentes; no certifica captura física, compatibilidad de drivers ni rendimiento de producción.
-
-## Limpieza de ramas
-
-Las siete refs remotas restantes fueron auditadas frente al árbol actual de `main` y están listas para eliminarse sin perder contenido vigente. La eliminación física no se ha ejecutado desde esta conexión porque la integración GitHub disponible no expone la operación de borrar ramas. La lista exacta está en `docs/MAIN_CONSOLIDATION.md`.
+**Verdict:** CI and GitHub governance are configured/verified; core product pipeline, physical capture, security hardening, performance and release acceptance remain incomplete. No integral GO claim is supported.

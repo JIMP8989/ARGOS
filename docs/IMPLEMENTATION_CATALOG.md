@@ -1,120 +1,105 @@
-# ARGOS — Catálogo canónico de implementación
+# ARGOS implementation catalog
 
-**Rama:** `main` · **Versión del catálogo:** 1.0 · **Corte:** 2027-01-01  
-**Propósito:** convertir la auditoría en un inventario trazable. Este documento no convierte una capacidad planificada en implementada.
+**Catalog version:** 1.1  
+**Audited source:** `main@687d875b741e99b80d5cc1094752ac64a9a61a78`  
+**Tree size:** 66 tracked files (recursive Git tree, 2027-01-02).
 
-## Reglas de estado
+## 1. State vocabulary
 
-- **IMPLEMENTED:** el código existe en `main`; no implica pruebas.
-- **PARTIAL:** existe una porción, pero falta una parte funcional del contrato.
-- **PLANNED:** no existe una implementación utilizable.
-- **PASS:** una prueba identificada se ejecutó y pasó en un entorno y revisión concretos.
-- **NOT RUN:** no hay evidencia de ejecución.
-- **BLOCKED:** una dependencia externa impide ejecutar la validación.
-- **ACCEPTED:** criterios funcionales, de integración, seguridad y pruebas aprobados; requiere evidencia explícita.
+- **PLANNED:** no usable implementation.
+- **IMPLEMENTED:** source exists; integration and tests are not implied.
+- **PARTIAL:** a subset of the intended contract exists.
+- **PASS / FAIL:** an identified test was executed and passed/failed.
+- **NOT RUN:** no execution evidence is available for this test in the stated environment.
+- **BLOCKED:** external prerequisite prevents execution.
+- **SIMULATED:** fixture/mock/double; not real capture or hardware evidence.
+- **VERIFIED:** evidence and artifact were inspected and linked.
+- **ACCEPTED:** owner-approved functional, integration, security and operational criteria met.
 
-Los estados se asignan por capacidad, no por nombre de archivo. Los módulos existentes que necesitan ampliación no se duplican.
+Statuses apply to capability, not filenames. A source file does not prove that its feature is wired into the runtime.
 
-## Estado de la base inspeccionada
+## 2. Runtime capability matrix
 
-| Área | Evidencia en main | Estado funcional |
-|---|---|---|
-| Captura Linux | `src/capture/argos_capture_linux.c` | PARTIAL: backend presente; faltan pruebas de pérdida, saturación y cierre bajo carga |
-| Captura Windows | `src/capture/argos_capture_windows.c` | PARTIAL: adaptador opcional; SDK, import library y driver reales no validados |
-| Captura macOS | `src/core/argos_capture_stub.c` | PLANNED |
-| Decoder L2-L4 | `src/core/argos_engine.cpp` | PARTIAL: Ethernet/VLAN/IP/TCP/UDP; sin pipeline de reassembly |
-| Engine/capture lifetime | `src/core/argos_engine.cpp`, `src/core/argos_engine_internal.h`, capture backends | PARTIAL: reference guard + try_destroy + regression test integrated in main; test execution NOT RUN |
-| BufferPool | `src/core/argos_buffer_pool.h/.cpp` | IMPLEMENTED: pool acotado y handles generacionales; NOT RUN integral |
-| Checksum | `src/core/argos_checksum.h/.cpp` | IMPLEMENTED como primitiva; integración al camino de paquetes pendiente |
-| ICMP | `src/core/argos_icmp.h/.cpp` | IMPLEMENTED como parser/clasificador; conexión al motor pendiente |
-| IP reassembly | `src/core/argos_ip_reassembly.h/.cpp` | IMPLEMENTED como módulo aislado; integración al decoder pendiente |
-| TCP reassembly | `docs/TCP_REASSEMBLY_DESIGN.md` (design only) | PLANNED; design documented, no implementation or tests |
-| Flow manager | — | PLANNED |
-| Rust HTTP/DNS/TLS | `rust/src/lib.rs` | PARTIAL: parsers acotados; HTTP framing, DNS RR y TLS multi-record pendientes |
-| .NET control plane | `dotnet/Argos.Control/Program.cs` | PARTIAL: CLI/PInvoke smoke path; API y sesiones no existen |
-| REST/WebSocket | — | PLANNED |
-| Studio | `argos-studio/src` | PARTIAL: UI presente y mock data; sin telemetría real |
-| Persistencia/exportación | — | PLANNED |
-| CI | `.github/workflows/ci.yml` | IMPLEMENTED; ejecución reciente BLOCKED/FAILURE sin pasos registrados, no es veredicto de código |
+| Capability | Canonical evidence | State | Remaining acceptance work |
+|---|---|---|---|
+| Linux capture | `src/capture/argos_capture_linux.c` | IMPLEMENTED / NOT ACCEPTED | ring metadata fault tests, loss accounting, physical NIC stress, stop races |
+| Windows capture | `src/capture/argos_capture_windows.c` | PARTIAL / NOT VERIFIED | pinned NDISAPI SDK, library, driver, Windows host build and runtime tests |
+| macOS capture | `src/core/argos_capture_stub.c` | UNSUPPORTED | no live backend |
+| Ethernet/VLAN/IP decode | `src/core/argos_engine.cpp` | PARTIAL | fragment integration, more malformed-frame coverage |
+| TCP/UDP metadata | `src/core/argos_engine.cpp` | PARTIAL | stream/flow layer absent |
+| BufferPool | `src/core/argos_buffer_pool.*` | IMPLEMENTED | sanitizer/soak evidence and engine integration |
+| Internet checksum | `src/core/argos_checksum.*` | IMPLEMENTED as leaf module | integrate with complete datagram/offload context |
+| ICMP classifier | `src/core/argos_icmp.*` | IMPLEMENTED as leaf module | connect decoder and event path |
+| IP reassembly | `src/core/argos_ip_reassembly.*` | IMPLEMENTED isolated | adapter, decoder integration, scheduled expiry and lease tests |
+| TCP reassembly | `docs/TCP_REASSEMBLY_DESIGN.md` | PLANNED | implementation and test harness absent |
+| Flow Manager | none | PLANNED | implementation absent |
+| Rust HTTP/1 | `rust/src/lib.rs` | PARTIAL | reconstructed stream, body/framing policy, fuzz |
+| Rust DNS | `rust/src/lib.rs` | PARTIAL | full RR/response, TCP DNS, EDNS and broader vectors |
+| Rust TLS | `rust/src/lib.rs` | PARTIAL | handshake fragmentation/multiple records; decryption not in scope |
+| Internal Rust FFI | `src/core/argos_rust_ffi.h`, `rust/src/lib.rs` | IMPLEMENTED | expanded negative ABI and fuzz tests |
+| Public C ABI | `include/argos/argos_abi.h` | IMPLEMENTED v2 | version/size compatibility tests for future changes |
+| .NET CLI | `dotnet/Argos.Control/Program.cs` | PARTIAL | API host, session manager, service lifecycle, richer tests |
+| REST / WebSocket | none | PLANNED | not implemented |
+| Storage/export | none | PLANNED | SQLite, JSONL, PCAP/PCAPNG, Prometheus absent |
+| Studio visual shell | `argos-studio/src/App.tsx` | IMPLEMENTED | operational states and accessibility regression |
+| Studio live telemetry | `argos-studio/src/lib/mock.ts` | SIMULATED | replace with tested backend clients only after API exists |
+| CI | `.github/workflows/ci.yml` | IMPLEMENTED | see run-specific evidence; hardware/release not covered |
+| Fuzzing | none tracked | PLANNED | corpus/harness/CI absent |
+| Sanitizers | CMake options | PARTIAL | execute on supported runners and record evidence |
+| Benchmarks | none tracked | PLANNED | reproducible corpus, runner and metrics absent |
+| Release/SBOM/signing | none tracked | PLANNED | package pipeline and provenance absent |
 
-## Catálogo de módulos
+## 3. Stable module inventory
 
-Cada identificador es estable y debe conservarse aunque cambie la ruta de un archivo.
+| ID | Path / component | Language | State |
+|---|---|---|---|
+| CAP-01 | `src/capture/argos_capture_linux.c` | C11 | IMPLEMENTED; validation debt |
+| CAP-02 | `src/capture/argos_capture_windows.c` | C11 | PARTIAL / NOT VERIFIED |
+| CAP-03 | `src/core/argos_capture_stub.c` | C | UNSUPPORTED stub |
+| DEC-01 | `src/core/argos_engine.cpp` | C++20 | PARTIAL decoder and counters |
+| MEM-01 | `src/core/argos_buffer_pool.*` | C++20 | IMPLEMENTED leaf |
+| INT-01 | `src/core/argos_checksum.*` | C++20 | IMPLEMENTED leaf |
+| ICMP-01 | `src/core/argos_icmp.*` | C++20 | IMPLEMENTED leaf |
+| IP-01 | `src/core/argos_ip_reassembly.*` | C++20 | IMPLEMENTED isolated |
+| TCP-01 | future `src/core/argos_tcp_reassembly.*` | C++20 | PLANNED |
+| FLOW-01 | future `src/core/argos_flow_manager.*` | C++20 | PLANNED |
+| PIPE-01 | integration in `argos_engine.cpp` | C++20 | PLANNED |
+| PRO-01 | HTTP/1 parser in `rust/src/lib.rs` | Rust | PARTIAL |
+| PRO-02 | DNS question parser in `rust/src/lib.rs` | Rust | PARTIAL |
+| PRO-03 | TLS ClientHello/SNI parser in `rust/src/lib.rs` | Rust | PARTIAL |
+| ABI-01 | `include/argos/argos_abi.h` | C | IMPLEMENTED v2 |
+| DOT-01 | CLI and P/Invoke in `dotnet/Argos.Control` | C# | PARTIAL |
+| API-01 | future REST host | C# | PLANNED |
+| API-02 | future WebSocket/event host | C# | PLANNED |
+| UI-01 | `argos-studio/src` | TypeScript | DEMO shell |
+| QA-01 | `tests/native/test_engine.cpp` | C++ | IMPLEMENTED tests |
+| QA-02 | `tests/native/test_ip_reassembly.cpp` | C++ | IMPLEMENTED test source; run evidence separate |
+| QA-03 | Rust unit tests in `rust/src/lib.rs` | Rust | IMPLEMENTED test source |
+| QA-04 | `dotnet/Argos.Control.Tests/Program.cs` | C# | minimal JSON-banner contract test |
+| QA-05 | fuzz targets/corpus | mixed | PLANNED |
+| QA-06 | benchmarks | mixed | PLANNED |
+| OPS-01 | `scripts/verify-local.ps1/.sh` | PowerShell/Bash | IMPLEMENTED orchestrators |
+| OPS-02 | SBOM/release scripts | mixed | PLANNED |
 
-| ID | Módulo / ruta canónica | Lenguaje | Depende de | Consumidores | Estado |
-|---|---|---|---|---|---|
-| CAP-01 | `src/capture/argos_capture_linux.c` | C11 | Linux AF_PACKET/TPACKET_V3 | Engine | PARTIAL |
-| CAP-02 | `src/capture/argos_capture_windows.c` | C11 | NDISAPI/WinpkFilter externo | Engine | PARTIAL |
-| CAP-03 | `src/core/argos_capture_stub.c` | C | ABI | Builds sin backend | IMPLEMENTED (stub) |
-| DEC-01 | `src/core/argos_engine.cpp` | C++20 | ABI, capture | Reassembly, counters | PARTIAL |
-| MEM-01 | `src/core/argos_buffer_pool.h/.cpp` | C++20 | STL | IP/TCP reassembly | IMPLEMENTED |
-| INT-01 | `src/core/argos_checksum.h/.cpp` | C++20 | bytes de paquete | Decoder | IMPLEMENTED; integrar |
-| IP-01 | `src/core/argos_ip_reassembly.h/.cpp` | C++20 | MEM-01 | Transport decoder | IMPLEMENTED aislado |
-| ICMP-01 | `src/core/argos_icmp.h/.cpp` | C++20 | decoder | Events/flows | IMPLEMENTED aislado |
-| TCP-01 | `src/core/argos_tcp_reassembly.h/.cpp` (future implementation); design: `docs/TCP_REASSEMBLY_DESIGN.md` | C++20 | MEM-01, transport descriptor | PRO-*, FLOW-01 | PLANNED; design only |
-| FLOW-01 | `src/core/argos_flow_manager.h/.cpp` | C++20 | DEC-01, TCP-01 | ABI, .NET | PLANNED |
-| PIPE-01 | integración en `argos_engine.cpp` | C++20 | IP-01, TCP-01, FLOW-01, ICMP-01 | Rust | PLANNED |
-| PRO-01 | `rust/src/http.rs` (extraer desde lib.rs) | Rust | TCP-01 | Events/API | PARTIAL |
-| PRO-02 | `rust/src/dns.rs` (extraer desde lib.rs) | Rust | UDP + TCP framing | Events/API | PARTIAL |
-| PRO-03 | `rust/src/tls.rs` (extraer desde lib.rs) | Rust | TCP-01 | Events/API | PARTIAL |
-| PRO-04 | `rust/src/udp.rs` | Rust | UDP descriptor | Registry | PLANNED |
-| PRO-05 | `rust/src/registry.rs` | Rust | PRO-01..04 | Engine FFI | PLANNED |
-| ABI-01 | `include/argos/argos_abi.h` | C ABI | DTO/version policy | .NET | IMPLEMENTED; ampliar con versionado |
-| DOT-01 | `dotnet/Argos.Control/Configuration/ArgosOptions.cs` | C# 12 | .NET options | API/services | PLANNED |
-| DOT-02 | `dotnet/Argos.Control/Services/ArgosEngineService.cs` | C# 12 | ABI-01 | Sessions/API | PLANNED |
-| DOT-03 | `dotnet/Argos.Control/Services/CaptureSessionManager.cs` | C# 12 | DOT-02, DOT-04 | API | PLANNED |
-| DOT-04 | `dotnet/Argos.Control/Services/NetworkInterfaceService.cs` | C# 12 | OS APIs | Studio/API | PLANNED |
-| DOT-05 | `dotnet/Argos.Control/Services/EventService.cs` | C# 12 | bounded channel, DTO | WS/store | PLANNED |
-| API-01 | `dotnet/Argos.Control/Api/ArgosApiHost.cs` | C# 12 | DOT-01..05 | Studio | PLANNED |
-| API-02 | `dotnet/Argos.Control/Api/StreamEndpoint.cs` | C# 12 | DOT-05 | Studio | PLANNED |
-| API-03 | `dotnet/Argos.Control/Services/HealthService.cs` | C# 12 | DOT-02..04 | API | PLANNED |
-| EXP-01 | `src/core/argos_pcap_writer.cpp` | C++20 | capture record | Export API | PLANNED |
-| EXP-02 | `src/core/argos_pcapng_writer.cpp` | C++20 | capture record/interface metadata | Export API | PLANNED |
-| EXP-03 | `dotnet/Argos.Control/Export/JsonlExporter.cs` | C# 12 | event DTO | Storage/API | PLANNED |
-| EXP-04 | `dotnet/Argos.Control/Export/PrometheusExporter.cs` | C# 12 | measured counters | Monitoring | PLANNED |
-| STO-01 | `dotnet/Argos.Control/Storage/EventStore.cs` | C# 12 | SQLite | API/export | PLANNED |
-| STO-02 | `dotnet/Argos.Control/Storage/StorageManager.cs` | C# 12 | filesystem policy | STO-01/EXP-* | PLANNED |
-| UI-01 | `argos-studio/src/lib/http-client.ts` | TypeScript | API-01 | UI | PLANNED |
-| UI-02 | `argos-studio/src/lib/stream-client.ts` | TypeScript | API-02 | Stores | PLANNED |
-| UI-03 | `argos-studio/src/stores/capture-store.ts` | TypeScript | UI-01/02 | Capture UI | PLANNED |
-| UI-04 | `argos-studio/src/stores/flow-store.ts` | TypeScript | UI-01/02 | Flow UI | PLANNED |
-| UI-05 | `argos-studio/src/components/capture/CapturePanel.tsx` | TSX | UI-03 | User | PLANNED |
-| UI-06 | `argos-studio/src/components/events/EventFeed.tsx` | TSX | UI-02 | User | PLANNED |
-| UI-07 | `argos-studio/src/components/dashboard/LiveTelemetry.tsx` | TSX | UI-03/04 | User | PLANNED |
-| UI-08 | `argos-studio/src/pages/SettingsPage.tsx` | TSX | UI-01 | User | PLANNED |
-| UI-09 | `argos-studio/src/lib/export-client.ts` | TypeScript | EXP-* | User | PLANNED |
-| UI-10 | `argos-studio/src/lib/flow-query.ts` | TypeScript | API flow DTO | UI-04 | PLANNED |
-| QA-01 | `tests/native/test_tcp_reassembly.cpp` | C++20 | TCP-01 | CI | PLANNED |
-| QA-02 | `tests/native/test_ip_reassembly.cpp` | C++20 | IP-01 | CI | IMPLEMENTED; NOT RUN |
-| QA-03 | `rust/tests/*` | Rust | PRO-* | Cargo | PARTIAL |
-| QA-04 | `tests/integration/test_abi_integration.cpp` | C++20 | ABI-01 | CI | PLANNED |
-| QA-05 | `dotnet/Argos.Control.Tests/Api/ArgosApiTests.cs` | C# | API-01 | CI | PLANNED |
-| QA-06 | `dotnet/Argos.Control.Tests/Api/StreamTests.cs` | C# | API-02 | CI | PLANNED |
-| QA-07 | `argos-studio/e2e/` | TypeScript | API + Studio | CI | PLANNED |
-| QA-08 | `tests/fuzz/` | C++/Rust | parsers | Fuzz runner | PLANNED |
-| QA-09 | sanitizer configurations and runner scripts | CMake/Bash | native targets | CI/local | PARTIAL |
-| QA-10 | `benchmarks/` | C++/Python | stable test corpus | CI/manual | PLANNED |
-| OPS-01 | `scripts/verify_environment.ps1/.sh` | PowerShell/Bash | toolchain probes | Release | PLANNED |
-| OPS-02 | `scripts/collect_diagnostics.ps1/.sh` | PowerShell/Bash | OS tools | Support | PLANNED |
-| OPS-03 | `scripts/generate_sbom.py` | Python | manifests | Release | PLANNED |
-| OPS-04 | `scripts/audit_dependencies.py` | Python | ecosystem audit tools | Security | PLANNED |
-| OPS-05 | `scripts/package_release.ps1/.sh` | PowerShell/Bash | official build artifacts | Release | PLANNED |
-| OPS-06 | `scripts/verify_release.py` | Python | manifest/hashes | Release | PLANNED |
-| OPS-07 | `scripts/generate_release_notes.py` | Python | Git history/tags | Release | PLANNED |
+## 4. Integration blockers and invariants
 
-## Contratos que bloquean integración
+1. Capture memory is borrowed only during callback; async processing requires owned bounded storage.
+2. BufferPool uses generational handles; release once, never by raw pointer.
+3. IP reassembler is single-owner and not internally thread-safe; serialize add/expire/stats/release.
+4. IP reassembly returns fragmentable payload only; header reconstruction is an adapter responsibility.
+5. IPv6 overlapping fragments must discard the datagram (RFC 8200).
+6. TCP sequence comparisons use serial arithmetic; active comparison window is below 2^31.
+7. Conflicting TCP overlaps must be deterministic and observable; tainted streams must not be presented as trustworthy.
+8. All contexts, intervals, bytes, queues, clients and timeouts are bounded.
+9. Public ABI contains fixed-layout C types only.
+10. UTC is for event timestamps; monotonic time is for expiry.
+11. Studio demo fixtures are not production telemetry.
+12. No API remote exposure without explicit authentication/authorization.
 
-1. **Ownership:** el callback de captura presta memoria solo durante el callback. Todo consumidor asíncrono debe copiar a memoria acotada.
-2. **BufferPool:** los consumidores conservan y devuelven `BufferHandle`; nunca liberan por puntero.
-3. **Tiempo:** expiraciones usan reloj monotónico; timestamps de presentación/eventos usan UTC por separado.
-4. **Dual stack:** claves de flujo conservan 16 bytes por dirección y normalización IPv4 documentada.
-5. **TCP:** comparación de secuencia serial módulo 2^32; la ventana aceptada debe ser menor que 2^31. SYN y FIN consumen espacio de secuencia.
-6. **Overlaps:** política determinista, documentada y testeada; nunca elegir bytes arbitrariamente.
-7. **Backpressure:** colas y buffers tienen límites; consumidores lentos no bloquean captura.
-8. **ABI:** ningún tipo STL, Rust, .NET o TypeScript cruza la ABI pública.
-9. **Privacidad:** payloads/cuerpos HTTP no se persisten ni exponen por defecto; metadatos mínimos.
-10. **Observabilidad:** cada contador debe provenir de una medición real y declarar unidad/semántica.
+## 5. CI and evidence snapshot
 
-## Política de comentarios y documentación del código
+At the 2027-01-02 audit, GitHub API reported `main` at `687d875...`, CI run #246 completed successfully with 8/8 jobs, and the Ruleset had eight required contexts. See [RECTIFICATION_STATUS.md](RECTIFICATION_STATUS.md). This does not imply execution of every unit-test binary, hardware capture, fuzzing, sanitizer, benchmark or release flow unless that specific job/log demonstrates it.
 
-Cada archivo nuevo debe incluir cabecera con propósito, versión del lenguaje, dependencias, consumidores, entradas/salidas, errores, límites, seguridad y pruebas. Documentar APIs, invariantes, ownership, concurrencia, decisiones no obvias y rutas de error. No añadir comentarios tautológicos a cada llave o asignación trivial: la documentación debe aclarar el comportamiento, no ocultarlo.
+## 6. Documentation update policy
+
+When a module changes, update its stable ID/status, runtime data flow, security implications, test matrix, roadmap gate and README capability summary in the same PR. Preserve historical audit dates and do not backdate new verification.

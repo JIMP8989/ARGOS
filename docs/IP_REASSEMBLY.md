@@ -1,36 +1,102 @@
 # IP fragment reassembly
 
-## State
+**Implementation:** `src/core/argos_ip_reassembly.h/.cpp`  
+**Runtime integration:** NOT IMPLEMENTED at audited baseline.  
+**Test source:** `tests/native/test_ip_reassembly.cpp`; execution evidence must be recorded per CI run.
 
-The new component implements bounded payload reassembly for IPv4 and IPv6. It is not yet wired into the packet engine. The current engine continues to parse individual frames and does not feed fragments to this component.
+## 1. Scope
 
-## Ownership contract
+The component reassembles the fragmentable payload of IPv4 and IPv6 datagrams into a bounded BufferPool lease. It does **not** reconstruct the original IPv4/IPv6 header, repair IPv4 header checksum, rewrite IPv6 extension headers or connect itself to the live decoder.
+
+The engine currently identifies fragment metadata but does not pass fragments to this module. Non-initial fragments must not be treated as if they contain a TCP/UDP header.
+
+## 2. API and ownership
 
 - One active datagram owns one BufferPool lease.
-- add() copies fragment bytes before returning; the capture-ring buffer may then be reused.
-- Pending, Duplicate, Invalid, Rejected and ResourceLimit return no handle.
-- Complete transfers the BufferHandle to the caller. The caller must call release_completed() exactly once.
-- Destruction releases incomplete contexts. A completed lease must be released before the reassembler is destroyed.
-- The class is single-owner and not internally thread-safe. Serialize add(), expire(), stats() and release_completed().
+- `add()` copies fragment bytes before returning; the capture-ring buffer can then be reused.
+- Pending, Duplicate, Invalid, Rejected and ResourceLimit return no completed handle.
+- Complete transfers the BufferHandle to the caller; caller must call `release_completed()` exactly once.
+- Destruction releases incomplete contexts. All completed leases must be released before the reassembler is destroyed.
+- The class is single-owner and not internally thread-safe. Serialize `add()`, `expire()`, `stats()` and `release_completed()`.
+- Expiration uses caller-supplied monotonic milliseconds.
 
-## Key normalization
+## 3. Fragment identity
 
-The key contains IP version, 16-byte source/destination, identification and upper-layer protocol/Next Header. IPv4 uses the final four bytes of each address and requires the first twelve bytes to be zero; its ID must fit 16 bits. IPv6 uses all 16 address bytes and a 32-bit fragment identification. For IPv6, the adapter must use the Fragment header's Next Header field and ID, not blindly the base header's Next Header.
+`FragmentKey` contains IP version, 16-byte source/destination, identification and upper-layer protocol/Next Header.
 
-## Validation and overlap policy
+IPv4:
+- final four bytes hold addresses; first twelve bytes must be zero;
+- identification must fit 16 bits;
+- protocol field is the IPv4 Protocol value.
 
-Offsets are byte offsets and must be divisible by eight. A non-final fragment must have a payload length divisible by eight. Empty fragments, arithmetic overflow and datagrams above max_datagram_size are rejected. The first final fragment establishes a unique final length. Conflicting final lengths, fragments extending beyond the final length, and partial/conflicting overlaps discard the whole context. An exact byte-identical IPv4 retransmission is ignored. All IPv6 overlaps, including exact duplicates, discard the context.
+IPv6:
+- all 16 address bytes are significant;
+- identification is 32 bits;
+- key Next Header must come from the IPv6 Fragment header, not blindly from the base IPv6 header.
 
-The output is the reassembled fragmentable payload, not a reconstructed IP packet. Header reconstruction, IPv6 extension-header surgery and IPv4 header checksum are integration responsibilities.
+The integration adapter must derive the key from the actual packet and must not conflate IPv4-mapped IPv6 with IPv4.
 
-## Resource and time bounds
+## 4. Input validation and overlap
 
-At construction the configured memory budget is checked before the BufferPool allocates its arena. The estimate includes aligned payload blocks, context and interval metadata, and BufferPool per-slot ownership arrays. Each interval vector is reserved up front; add() does not allocate. Capacity exhaustion returns ResourceLimit; active contexts are not silently evicted. Expiration is measured from the first fragment and requires a monotonic millisecond timestamp supplied by the caller. The default timeout is 60 seconds.
+- Fragment offset is supplied in bytes and must be divisible by eight.
+- Non-final fragment payload length must be divisible by eight.
+- Empty payloads, arithmetic overflow and datagrams above configured maximum are rejected.
+- First final fragment establishes final length; conflicting final lengths or fragments beyond it discard the context.
+- Partial or conflicting overlaps discard the context.
+- Exact byte-identical IPv4 retransmission is ignored as Duplicate.
+- All IPv6 overlaps, including exact duplicates, discard the context.
 
-## Integration gates
+IPv6 overlap behavior is intentionally conservative and aligns with [RFC 8200](https://www.rfc-editor.org/rfc/rfc8200): discard the entire reassembly context when fragments overlap. IPv4 duplicate behavior is an implementation policy and must be covered by tests. [RFC 8900](https://www.rfc-editor.org/rfc/rfc8900) documents operational risks of IP fragmentation and reassembly.
 
-Before engine integration, the decoder must emit a normalized fragment descriptor, preserve IPv6 Fragment-header metadata, and avoid passing non-initial fragments to TCP/UDP parsers. The engine must own one reassembler per capture/engine instance, call expire() periodically, and release completed handles on every success and error path. TCP reassembly and FlowManager remain separate future increments.
+## 5. Resource/time bounds
 
-## Verification
+Default configuration in `ReassemblyConfig`:
+- 256 contexts;
+- 65,535-byte maximum datagram payload;
+- 128 fragments per datagram;
+- 60,000 ms timeout;
+- 64 MiB memory budget.
 
-The dedicated test executable covers out-of-order assembly, BufferHandle ownership, IPv4 exact duplicates, IPv6 overlap rejection, alignment, capacity, expiry, fragment-count limits, final-length conflicts and memory-budget rejection. These tests are authored but must execute in CI before the module is marked PASS.
+Construction validates budget before BufferPool allocation and includes payload arena, interval metadata and pool bookkeeping in its estimate. Interval vectors reserve capacity at construction; `add()` is intended not to allocate. Capacity exhaustion returns ResourceLimit; active contexts are not silently evicted.
+
+Expiry is measured from first fragment, not refreshed by each fragment. A timestamp earlier than first-seen invalidates the context. Caller must supply a monotonic clock.
+
+## 6. Integration contract
+
+Required engine adapter:
+1. Extend/define an internal fragment descriptor with family, source/destination, ID, protocol/Next Header, byte offset, MF flag, payload offset/length and monotonic timestamp.
+2. Ensure captured length and IP total/payload length are validated before constructing a span.
+3. IPv4: derive offset from 13-bit field multiplied by eight; preserve identification and Protocol.
+4. IPv6: retain Fragment header's Next Header and 32-bit ID; correctly handle extension headers before/after Fragment header.
+5. Never feed a non-initial fragment into TCP/UDP parsing before completion.
+6. Own one reassembler per engine/capture context and serialize access.
+7. Call `expire()` periodically using monotonic time.
+8. On Complete, pass the payload to the correct upper-layer adapter and release handle on every success/error/cancel path.
+9. Reconstruct/normalize required network metadata separately; this module returns payload only.
+10. Track pending, duplicate, rejected, expired and resource-drop counters.
+
+## 7. Tests
+
+Authored test source covers:
+- out-of-order completion and handle ownership;
+- IPv4 exact duplicate and IPv6 overlap rejection;
+- invalid offset and non-final length alignment;
+- context exhaustion and expiry;
+- fragment-count limit;
+- final-length conflict;
+- IPv6 completion;
+- memory-budget rejection.
+
+Additional integration tests required:
+- malformed/truncated IPv4 and IPv6 fragment headers;
+- IPv4 reserved/DF/MF combinations and maximum datagram boundary;
+- IPv6 extension chain and Fragment-header ordering;
+- identical and conflicting fragment data;
+- timeout boundary and monotonic clock regression;
+- context reuse, release exactly once, shutdown with pending/completed contexts;
+- engine integration with TCP/UDP parser proving no partial fragment leaks upward;
+- fuzz target for descriptor and interval insertion.
+
+## 8. Verification status
+
+Source implementation and test source are present. This documentation audit did not execute CMake/CTest or run the test binary. Therefore test execution is NOT RUN in this audit; use CI logs tied to a specific SHA for PASS evidence.

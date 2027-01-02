@@ -1,65 +1,71 @@
-# ARGOS — Consolidación canónica en main
+# ARGOS — canonical main consolidation record
 
-Fecha de auditoría: 2027-01-01
+**Audit/update date:** 2027-01-02  
+**Canonical main SHA at audit:** `687d875b741e99b80d5cc1094752ac64a9a61a78`.
 
-## Decisión de repositorio
+## 1. Repository governance
 
-`main` es la única rama canónica para desarrollo, integración, documentación y CI. Los cambios futuros deben publicarse directamente en `main`. No crear ramas de trabajo ni pull requests para el flujo ordinario.
+`main` is the only canonical integration branch. It is protected by active Ruleset `Protect main` (ID `31068232`). Rules include deletion protection, non-fast-forward protection, pull-request requirement and required status checks. Bypass actors are empty and API reports `current_user_can_bypass=never`.
 
-## Consolidación ARGOS
+The active workflow is **topic branch → Pull Request → required CI → human approval → merge**. Historical statements elsewhere in this file that changes should be pushed directly to main are superseded and must not be followed.
 
-PR #2–#9, #11 y #12 están MERGED en `main`; PR #10 está cerrada como supersedida. No hay PRs abiertas.
+## 2. Consolidation history
 
-Los cambios consolidados incluyen:
-- ARG-009, ARG-012, ARG-013 y ARG-016, además de la transparencia sobre NDISAPI.
-- Scripts de verificación local Windows/Unix.
-- Diseños documentales de TCP reassembly y modos de captura Linux; ambos siguen sin implementación.
-- Protección del ciclo de vida engine/capture y test sintético de ARG-010.
-- Estado de rectificación y estrategia de pruebas.
+The prior consolidation record states PRs #2–#9, #11 and #12 were merged and PR #10 closed as superseded. The merged scope included capture/decoder foundation, ABI/lifecycle work, scripts, documentation and Windows NDISAPI transparency. Preserve the original PRs as historical evidence; do not reinterpret them as proof of present product acceptance.
 
-## Correcciones verificadas directamente en main
+## 3. Current repository snapshot
 
-Los siguientes defectos se corrigieron directamente en `main`, sin crear ramas:
-- Inicialización de `argos_engine`: zero-initialization y asignación explícita de configuración para cumplir `-Werror=missing-field-initializers`.
-- Studio: parámetro de callback no utilizado eliminado y estado `checkingApi` pasado correctamente a Settings.
-- Enlace MSVC de Rust staticlib: dependencias Windows explícitas `ws2_32`, `userenv`, `ntdll`, `kernel32` y `synchronization`.
-- Orquestador PowerShell: comprobación de disponibilidad de herramientas separada de la comprobación de exit code de comandos de build/test.
+GitHub API reads on 2027-01-02 reported:
+- `main` HEAD: `687d875...`;
+- CI run #246: completed/success, 8/8 jobs for that SHA;
+- zero open PRs at the time of the query;
+- only `main` in the remote branch listing at the time of that query;
+- Ruleset `31068232` active with eight required checks, one approval and no bypass actors.
 
-## CI verificada
+The documentation rectification task subsequently created `docs/reconciliation-2027-01` from that exact main SHA to prepare a documentation-only PR. It is a temporary topic branch, not a second canonical branch. Its existence means the current branch list will include it until the PR is reviewed/merged and the topic branch is deleted.
 
-Run #238: PASS, 8/8 jobs, sobre commit de código `ae7fc8ec2fbe89c673efeb542b6c03ab271a4472`.
-- Native Ubuntu y Windows: configure/build y CTest 5/5 PASS.
-- Bash orchestrator Ubuntu y macOS: suites completas PASS (CTest 5/5, 13 tests Rust y ABI smoke test).
-- PowerShell orchestrator Windows: suite y comando `interfaces` PASS.
-- Rust, .NET/contrato JSON y Studio production build: PASS.
+## 4. CI evidence
 
-[Ejecución CI #238](https://github.com/JIMP8989/ARGOS/actions/runs/53201671379)
+Run #246: [GitHub Actions run](https://github.com/JIMP8989/ARGOS/actions/runs/53224760847). Eight required contexts reported success:
+1. Rust
+2. .NET control plane
+3. Bash orchestrator (ubuntu-latest)
+4. Native (ubuntu-latest)
+5. Bash orchestrator (macos-latest)
+6. Native (windows-latest)
+7. ARGOS Studio (React / TypeScript)
+8. PowerShell orchestrator (windows-latest)
 
-La actualización documental actual se realiza en un commit separado con `[skip ci]` para no consumir otra ejecución completa: no modifica código ni invalida la evidencia del commit de código verificado.
+This proves the configured jobs passed on the recorded commit. It does not prove physical capture, NDISAPI/WinpkFilter, 1 Gbps lossless operation, fuzzing, sanitizer execution unless present in those jobs, release installation or product acceptance.
 
-## Límites técnicos
+## 5. Historical cleanup record
 
-- NDISAPI/WinpkFilter y captura Windows física: NOT VERIFIED.
-- Captura Linux física: NOT RUN.
-- TCP reassembly y Flow Manager: NOT IMPLEMENTED.
-- Modos de captura Linux: diseño documentado, no implementado.
-- Benchmarks 1 Gbps, p99 y RSS: NOT MEASURED.
-- Ejecución en HP OMEN: NOT RUN.
+A prior branch audit documented seven obsolete refs and concluded they were safe to delete, but the old version of this file explicitly stated deletion had **not** been executed because the available GitHub integration lacked a delete-ref operation. Later repository inventory reported only `main`. The current API snapshot corroborated only `main` before the documentation topic branch was created. Do not claim an exact deletion time or actor without an audit event.
 
-## Auditoría de ramas remotas
+The earlier list was:
+- `docs/ARG-013-align-capability-documentation`
+- `fix/ARG-002-mark-windows-capture-unverified`
+- `fix/ARG-009-fragment-protocol-metadata`
+- `fix/ARG-010-engine-capture-lifetime`
+- `fix/ARG-012-json-capture-output`
+- `fix/ARG-016-ignore-root-dist`
+- `work/argos-v2-foundation`
 
-No hay PRs abiertas. Las siete refs remotas restantes se compararon con el árbol actual de `main`:
+## 6. Functional enforcement remains distinct
 
-- `docs/ARG-013-align-capability-documentation`: dos commits exclusivos de documentación antigua, sustituidos por documentos actuales en main.
-- `fix/ARG-002-mark-windows-capture-unverified`: commits contenidos en main.
-- `fix/ARG-009-fragment-protocol-metadata`: commits contenidos en main.
-- `fix/ARG-010-engine-capture-lifetime`: 13 commits exclusivos de una versión anterior de ARG-010; implementación y test actuales de PR #11 están en main.
-- `fix/ARG-012-json-capture-output`: commits contenidos en main.
-- `fix/ARG-016-ignore-root-dist`: commits contenidos en main.
-- `work/argos-v2-foundation`: 22 rutas representadas en main; contenido histórico sustituido por versiones actuales.
+Ruleset configuration and branch `protected: true` are verified. Functional rejection of a direct push and a genuinely divergent force-push was not tested with a real Git client in the audit. A same-SHA force push is not a valid test. Connector `UNKNOWN Action failed` responses are not evidence of ruleset rejection.
 
-**Resultado:** las siete ramas están listas para eliminarse sin perder contenido vigente. La eliminación física NO está ejecutada: las herramientas GitHub disponibles en esta sesión no exponen una operación para borrar refs. No afirmar que las ramas ya fueron eliminadas.
+A safe test requires a disposable non-main ref or controlled fork, a real client, an explicit cleanup path and final verification of main/ruleset. Never risk main to prove that main is protected.
 
-## Regla permanente
+## 7. Technical maturity
 
-Toda nueva modificación debe apuntar explícitamente a `main`. No crear ramas paralelas ni PRs de trabajo. Antes de incorporar una referencia histórica, comparar contenido y conservar únicamente lo nuevo y vigente.
+The repository remains an engineering foundation:
+- Linux capture and bounded decoder exist; physical acceptance pending.
+- IP reassembly is isolated and not integrated.
+- TCP reassembly and Flow Manager are not implemented.
+- Rust parsers are packet-level.
+- .NET is CLI-only.
+- Studio uses demo data.
+- Fuzzing, benchmarks, release packaging and signed provenance are absent.
+
+See [RECTIFICATION_STATUS.md](RECTIFICATION_STATUS.md) and [IMPLEMENTATION_CATALOG.md](IMPLEMENTATION_CATALOG.md).

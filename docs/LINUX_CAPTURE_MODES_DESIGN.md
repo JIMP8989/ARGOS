@@ -1,165 +1,103 @@
-# ARGOS — Diseño de modos de captura Linux (ARG-006)
+# ARGOS Linux capture modes design (ARG-006)
 
-**Estado:** DISEÑO PROPUESTO · **Código:** NOT IMPLEMENTED · **Tests:** NOT IMPLEMENTED / NOT RUN  
+**Status:** design proposal; not implemented.  
 **Backend:** AF_PACKET / TPACKET_V3.  
-**Default:** incoming only, sin modo promiscuo, preservado.
+**Current default intent:** incoming-only, non-promiscuous.  
+**Audited source:** `src/capture/argos_capture_linux.c`.
 
-## 1. Estado actual observado en main
+## 1. Current behavior and source risk
 
-El backend crea un socket AF_PACKET/SOCK_RAW con ETH_P_ALL, configura TPACKET_V3 y enlaza a la interfaz. Después de bind intenta establecer PACKET_IGNORE_OUTGOING=1 bajo un ifdef, pero ignora el resultado de setsockopt. Por tanto, el comportamiento pretendido es excluir outgoing, pero la garantía real depende de que el macro exista en headers y de que el kernel acepte la opción. No debe describirse como garantía universal hasta corregir el manejo de errores/fallback.
+The Linux backend opens an AF_PACKET/SOCK_RAW socket, configures TPACKET_V3 and an RX ring, binds the interface and attempts `PACKET_IGNORE_OUTGOING=1` under a compile-time guard. The return value is ignored. Therefore outgoing exclusion is an intent, not a guaranteed behavior on every kernel/header combination.
 
-No activa PACKET_MR_PROMISC. La configuración pública argos_capture_config no contiene actualmente selector de dirección ni promiscuous flag.
+The current public `argos_capture_config` has block size/count, frame size and retire timeout only. It has no direction or promiscuous flag. The backend does not explicitly enable promiscuous mode.
 
-## 2. Contrato de API propuesto
+## 2. Proposed public configuration
 
-Añadir al final de argos_capture_config un uint32_t capture_flags, preservando los campos existentes y su orden. Interpretar el nuevo campo únicamente cuando struct_size alcance el final del nuevo campo.
+If approved for implementation, add a final `uint32_t capture_flags` field to `argos_capture_config`, preserving prior field order. Read it only when `struct_size` reaches the end of the field.
 
-Flags:
-- ARGOS_CAPTURE_FLAG_INCOMING = 0x00000001
-- ARGOS_CAPTURE_FLAG_OUTGOING = 0x00000002
-- ARGOS_CAPTURE_FLAG_PROMISCUOUS = 0x00000004
-- ARGOS_CAPTURE_FLAG_DIRECTION_MASK = INCOMING | OUTGOING
+Proposed flags:
+- `ARGOS_CAPTURE_FLAG_INCOMING = 0x00000001`
+- `ARGOS_CAPTURE_FLAG_OUTGOING = 0x00000002`
+- `ARGOS_CAPTURE_FLAG_PROMISCUOUS = 0x00000004`
+- `ARGOS_CAPTURE_FLAG_DIRECTION_MASK = INCOMING | OUTGOING`
 
-Semántica:
-- capture_flags == 0: default histórico incoming only, no promiscuous.
-- INCOMING: solo incoming.
-- OUTGOING: solo outgoing.
-- INCOMING | OUTGOING: ambos sentidos.
-- PROMISCUOUS puede combinarse con cualquiera de las direcciones.
-- Bits desconocidos: INVALID_ARGUMENT.
-- No añadir un modo ambiguo "default both".
+Semantics:
+- flags 0: historical default incoming-only, non-promiscuous;
+- INCOMING: incoming only;
+- OUTGOING: outgoing only;
+- INCOMING|OUTGOING: both directions;
+- PROMISCUOUS: combine with selected direction;
+- unknown bits: INVALID_ARGUMENT.
 
-Compatibilidad ABI:
-- Mantener struct_size como mecanismo de versionado gradual.
-- Aceptar estructuras antiguas cuyo tamaño llegue hasta el último campo anterior a capture_flags; tratarlas como flags=0.
-- Leer capture_flags solo si struct_size >= offsetof(argos_capture_config, capture_flags) + sizeof(capture_flags).
-- No leer memoria más allá de struct_size.
-- No cambiar ARGOS_ABI_VERSION por añadir un campo final opcional, siempre que todas las funciones validen correctamente tamaños antiguos y nuevos.
-- Tests deben comprobar tamaño antiguo, tamaño nuevo, tamaño intermedio inválido y bits desconocidos.
-- No cambiar tamaños ni semántica de argos_engine_config.
+Do not add an ambiguous "default both" mode. This is a proposal; the current ABI does not contain these flags.
 
-Compatibilidad por plataforma:
-- Linux implementará los flags.
-- Windows NDISAPI actualmente configura LISTEN para ambos sentidos. Hasta implementar semántica equivalente, cualquier flag explícito distinto de default debe devolver UNSUPPORTED, no ignorarse.
-- Stub mantiene UNSUPPORTED.
-- No anunciar soporte cross-platform por compartir la estructura.
+## 3. ABI compatibility
 
-## 3. Implementación de dirección en AF_PACKET
+- Preserve existing field order and append only.
+- Validate minimum legacy size before reading legacy fields.
+- Read the new field only when `struct_size >= offsetof(argos_capture_config, capture_flags) + sizeof(capture_flags)`.
+- Decide and test one rule for intermediate struct sizes; never read beyond declared size.
+- Test legacy struct, exact new struct, truncated/intermediate size and unknown bits.
+- Do not change `ARGOS_ABI_VERSION` until compatibility policy is reviewed. An optional appended field is not automatically safe unless every backend validates sizes consistently.
+- Windows must return UNSUPPORTED for explicit direction/promiscuous flags until equivalent semantics are implemented; never silently ignore them.
+- Stub backend remains UNSUPPORTED.
 
-### 3.1 Incoming only (default)
+## 4. Linux direction filtering
 
-Preferir el filtro kernel que descarta PACKET_OUTGOING y conservar PACKET_IGNORE_OUTGOING=1 como optimización cuando esté disponible. La implementación debe comprobar cada setsockopt; no ignorar silenciosamente errores que cambien la semántica.
+Use packet-type metadata, not MAC-address heuristics:
+- incoming-only: prefer kernel PACKET_IGNORE_OUTGOING when supported, but check setsockopt result. If unavailable, attach a classic socket BPF filter using `SKF_AD_PKTTYPE` and reject PACKET_OUTGOING.
+- outgoing-only: socket filter accepts only PACKET_OUTGOING.
+- both: do not set ignore-outgoing and do not attach a direction filter.
+- if required filter cannot be installed, fail capture setup explicitly; do not claim the requested direction.
 
-Fallback: socket filter classic BPF que carga el ancillary field SKF_AD_PKTTYPE y descarta PACKET_OUTGOING. Si el filtro no puede adjuntarse, la apertura debe fallar con estado explícito; nunca continuar afirmando incoming-only cuando en realidad recibe ambos sentidos.
+Do not infer direction from source/destination MAC: bridges, VLANs, virtual NICs and locally administered addresses make this unreliable.
 
-### 3.2 Outgoing only
+## 5. Promiscuous mode
 
-Usar un classic socket filter que acepte únicamente PACKET_OUTGOING, consultando el ancillary packet type SKF_AD_PKTTYPE. No inferir dirección mediante MAC origen/destino: eso falla con bridge, VLAN, virtual interfaces y direcciones localmente administradas.
+Use per-socket `packet_mreq` with `PACKET_ADD_MEMBERSHIP` and `PACKET_MR_PROMISC`. Avoid changing global interface flags. Keep membership associated with socket lifetime; socket close releases it. Return PERMISSION_DENIED for privilege failure and preserve errno for diagnostics.
 
-No usar PACKET_IGNORE_OUTGOING=1 en este modo. La validez del filtro debe probarse en kernels soportados y con tráfico loopback y de interfaz física.
+Promiscuous capture is opt-in and must not be enabled by default.
 
-### 3.3 Both
+## 6. Setup and rollback sequence
 
-No establecer PACKET_IGNORE_OUTGOING y no adjuntar filtro de dirección. Debe incluir incoming y outgoing observables por AF_PACKET en esa interfaz.
+1. Validate struct size and flags before allocating resources.
+2. Resolve interface index.
+3. Create socket and configure PACKET_VERSION/RX_RING.
+4. Bind socket.
+5. Apply direction filter and verify syscall result.
+6. Apply promiscuous membership if requested.
+7. mmap ring.
+8. Initialize synchronization and worker.
+9. Publish output capture handle only after all steps succeed.
+10. On any error, unwind in reverse order and preserve the primary failure status.
+11. Stop: signal worker, join, unmap, close socket and release references.
 
-### 3.4 Promiscuous
+Do not start worker before filters and memberships are installed.
 
-Usar packet_mreq con mr_ifindex y mr_type=PACKET_MR_PROMISC mediante setsockopt(SOL_PACKET, PACKET_ADD_MEMBERSHIP). El socket debe mantener la membresía durante toda la captura; al cerrar el socket el kernel libera la membresía. Si la operación falla por permisos, devolver PERMISSION_DENIED; otros errores deben conservar errno para diagnóstico.
+## 7. Unit and integration tests
 
-El modo promiscuo es opt-in y requiere privilegios de captura (CAP_NET_RAW en el contexto de usuario correspondiente). No modificar flags globales de interfaz mediante ioctl: la membresía por socket limita el alcance y simplifica la liberación.
+Pure configuration tests (no raw socket privilege):
+- flags 0;
+- each direction individually;
+- both directions;
+- each valid promiscuous combination;
+- unknown bit;
+- legacy struct size;
+- exact new size;
+- truncated/intermediate size.
 
-## 4. Orden de configuración y rollback
-
-Orden propuesto:
-1. Validar config.struct_size y flags antes de abrir recursos.
-2. Resolver ifindex y crear socket AF_PACKET.
-3. Configurar PACKET_VERSION y RX_RING.
-4. Bind a interfaz.
-5. Aplicar selector de dirección (PACKET_IGNORE_OUTGOING y/o socket BPF).
-6. Aplicar membresía promiscuous si se solicitó.
-7. mmap del ring y crear worker solo después de completar opciones.
-8. En cualquier error, liberar ring/socket/membresía en orden inverso; no publicar out_capture.
-9. Al stop, señalizar, join worker, desmontar ring y cerrar socket.
-
-El estado interno debe registrar qué opciones se aplicaron para poder revertirlas si una fase posterior falla. No crear el worker antes de que filtros y membership estén configurados.
-
-## 5. Diseño de parseo y tests unitarios
-
-Separar la validación pura de flags de syscalls. La función de parseo debe producir una estructura normalizada:
-- direction = INCOMING / OUTGOING / BOTH;
-- promiscuous = bool;
-- valid = bool / status.
-
-Casos obligatorios:
-1. flags=0 → INCOMING, promiscuous=false.
-2. INCOMING → INCOMING.
-3. OUTGOING → OUTGOING.
-4. INCOMING|OUTGOING → BOTH.
-5. PROMISCUOUS → INCOMING + promiscuous=true.
-6. OUTGOING|PROMISCUOUS → OUTGOING + promiscuous=true.
-7. INCOMING|OUTGOING|PROMISCUOUS → BOTH + promiscuous=true.
-8. unknown bit → INVALID_ARGUMENT.
-9. struct_size antiguo → default incoming.
-10. struct_size truncado antes del último campo antiguo → INVALID_ARGUMENT.
-11. struct_size intermedio que no contiene entero completo de flags → INVALID_ARGUMENT o tratar como versión antigua solo si coincide exactamente con tamaño antiguo; fijar una sola regla y testearla.
-
-Los tests no deben abrir sockets ni requerir CAP_NET_RAW. La prueba de syscalls/filtros se separa en integración Linux con namespace/interfaz de laboratorio.
-
-## 6. Matriz de aceptación
-
-| Configuración | Incoming esperado | Outgoing esperado | OTHERHOST | Promiscuous |
-|---|---|---|---|---|
-| Default/0 | Sí, según visibilidad normal de NIC | No | No | No |
-| INCOMING | Sí | No | No | No |
-| OUTGOING | No | Sí | No | No |
-| BOTH | Sí | Sí | No | No |
-| INCOMING + PROMISCUOUS | Sí | No | Sí | Sí |
-| OUTGOING + PROMISCUOUS | No | Sí | Sí, si paquete recibido por interfaz | Sí |
-| BOTH + PROMISCUOUS | Sí | Sí | Sí | Sí |
-
-"Incoming" no significa todo el tráfico de la red: sin promiscuous, la NIC normalmente entrega tráfico dirigido a sí misma, broadcast y multicast suscrito. OTHERHOST requiere recepción promiscua y depende de NIC/driver/topología.
-
-## 7. Validación física de Linux
-
-La validación física debe realizarse en una máquina Linux nativa o VM con soporte AF_PACKET. WSL2 puede tener restricciones de interfaces/topología y no debe tratarse como equivalente a una NIC física sin verificar.
-
-Matriz mínima:
-- tráfico entrante dirigido al host;
-- tráfico saliente generado por el host;
+Linux integration tests in an isolated namespace/lab:
+- inbound host-directed packet;
+- locally generated outgoing packet;
 - loopback;
-- tráfico OTHERHOST en segmento controlado con segunda máquina;
-- cada combinación de dirección/promiscuous;
-- permiso denegado y opción de kernel no soportada;
-- stop bajo carga y liberación de PACKET_MR_PROMISC.
+- OTHERHOST traffic from a second machine or controlled bridge;
+- each direction combination;
+- promiscuous/non-promiscuous behavior;
+- filter setup failure and permission denial;
+- cleanup after partial setup failure.
 
-Registrar kernel, driver, interfaz, CAP_NET_RAW, comandos de generación, contadores de paquetes/drops y PCAP independiente de referencia. No ejecutar pruebas promiscuas en redes ajenas o sin autorización.
+## 8. Performance and counters
 
-## 8. Criterios de aceptación de implementación
+Linux kernel PACKET_MMAP uses a configurable mmap circular buffer and can reduce per-packet syscall overhead; it does not guarantee zero loss. Export distinct packet/drops/freeze counters and document their source/semantics. Measure NIC/driver drops separately where available. Benchmark with named kernel, NIC, driver, ring geometry, CPU, traffic mix, packet rate and duration.
 
-- [ ] Parser puro de flags pasa todos los casos de sección 5.
-- [ ] Compatibilidad struct_size antiguo/nuevo probada sin lectura fuera de límites.
-- [ ] BPF outgoing-only acepta PACKET_OUTGOING y descarta otros packet types.
-- [ ] BPF incoming-only descarta PACKET_OUTGOING; fallback cuando PACKET_IGNORE_OUTGOING no existe.
-- [ ] BOTH no descarta ninguno de los dos sentidos.
-- [ ] PACKET_MR_PROMISC se aplica solo bajo opt-in y se libera al cerrar socket.
-- [ ] Errores de setsockopt no se ignoran; errno y estado ABI son trazables.
-- [ ] Tests no requieren privilegios; integración Linux documenta privilegios.
-- [ ] Defaults permanecen incoming-only, no-promiscuous.
-- [ ] Windows/stub no ignoran silenciosamente flags no soportados.
-
-## 9. Referencias técnicas
-
-- Linux packet(7): packet types PACKET_HOST/PACKET_OTHERHOST/PACKET_OUTGOING, PACKET_ADD_MEMBERSHIP, PACKET_DROP_MEMBERSHIP y PACKET_MR_PROMISC: https://man7.org/linux/man-pages/man7/packet.7.html
-- Linux socket(7): SO_ATTACH_FILTER y SO_ATTACH_BPF para filtros de socket: https://man7.org/linux/man-pages/man7/socket.7.html
-- Linux kernel UAPI linux/filter.h: SKF_AD_PKTTYPE ancillary field: https://github.com/torvalds/linux/blob/master/include/uapi/linux/filter.h
-- Linux kernel net/core/filter.c: conversión/lectura del ancillary SKF_AD_PKTTYPE: https://github.com/torvalds/linux/blob/master/net/core/filter.c
-
-## 10. Estado explícito
-
-- Diseño: DOCUMENTADO.
-- Flags API: NOT IMPLEMENTED.
-- Parser unitario: NOT IMPLEMENTED / NOT RUN.
-- BPF filters: NOT IMPLEMENTED / NOT RUN.
-- Promiscuous membership: NOT IMPLEMENTED / NOT RUN.
-- Captura física: NOT RUN.
-- Default actual: intento de incoming-only mediante PACKET_IGNORE_OUTGOING=1, sin comprobar el retorno de setsockopt; no promiscuous.
+Reference: [Linux kernel Packet MMAP documentation](https://docs.kernel.org/networking/packet_mmap.html).

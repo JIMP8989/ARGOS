@@ -1,56 +1,92 @@
-# ARGOS — Hoja de ruta ejecutable
+# ARGOS development roadmap
 
-La hoja de ruta es dependiente de contratos. Ninguna fase se declara terminada por crear archivos o por compilar aisladamente.
+**Baseline audited:** `main@687d875b741e99b80d5cc1094752ac64a9a61a78` (2027-01-02).  
+**Goal:** move from an engineering foundation to a verifiable network inspection product without overstating maturity.
 
-## Puertas de salida
+## 1. Execution rules
 
-Una fase solo avanza cuando:
-1. API interna estable y documentada.
-2. Límites de memoria/CPU y comportamiento bajo presión definidos.
-3. Pruebas unitarias deterministas y casos negativos.
-4. Compilación con warnings-as-errors en los toolchains soportados.
-5. Pruebas de integración con el consumidor real.
-6. Sanitizadores/fuzzing aplicables sin defectos abiertos.
-7. Evidencia vinculada a commit, entorno y resultado.
-8. Documentación y catálogo actualizados.
+1. Keep `main` canonical and protected. Work in a scoped topic branch and PR; never push directly or force-push main.
+2. Preserve existing working code; modify the existing module unless a measured architectural reason requires replacement.
+3. Establish contracts, ownership, concurrency, limits and error behavior before implementation.
+4. Security, privacy, accessibility, observability and bounded resource use are cross-cutting requirements.
+5. No capability is accepted from source presence or compilation alone.
+6. No throughput/loss/latency claim without a reproducible benchmark and named environment.
+7. Every phase updates code, tests, catalog, architecture, data flow, security and user-facing docs together.
+8. Do not implement UI against imagined API endpoints; agree and test the contract with its producer.
 
-## Orden de ejecución
+## 2. Phase gates
 
-| Fase | Entregables | Dependencias | Gate de aceptación |
-|---|---|---|---|
-| 0. Contratos | catálogo, flujo de datos, ownership, estados, DTO y política de privacidad | base actual | documentos coherentes con código; no duplicados |
-| 1. Motor TCP/flows | descriptor de segmento, TCP reassembly, FlowManager, adapter IP, pipeline | MEM-01, IP-01, DEC-01 | pruebas de secuencia, overlap, FIN/RST, timeout, límites; integración con decoder |
-| 2. Protocolos | HTTP framing, DNS RR y TCP DNS, TLS handshake multi-record, UDP registry | fase 1 | vectores RFC, fuzzing, entradas incompletas/malformadas |
-| 3. Control plane | options, engine service, session manager, interfaces, events, REST, WS, health | ABI estable y motor | API integration tests; loopback por defecto; backpressure |
-| 4. Persistencia/exportación | SQLite, retención, JSONL, Prometheus, PCAP/PCAPNG | DTO/event schema | round-trip, corrupción, rotación, límites de disco |
-| 5. Studio real | HTTP client, stream client, stores, paneles, filtros, settings, export | API/WS | E2E sin mock en flujo de captura; estados de error/reconexión |
-| 6. Calidad | sanitizers, fuzz, benchmarks, pruebas integración/E2E | fases 1–5 | resultados reproducibles; sin claims de rendimiento sin medición |
-| 7. Distribución | verificación entorno, SBOM, auditoría dependencias, packaging, hashes, notas | artefactos oficiales | instalación limpia, manifiesto, rollback y verificación |
+A phase is complete only when:
+- its API and invariants are documented;
+- ownership and shutdown are defined;
+- finite memory/time/queue limits exist;
+- unit, negative, boundary and regression tests pass;
+- integration tests exercise the real adjacent components;
+- applicable fuzzers/sanitizers have been executed;
+- CI evidence is tied to a SHA and environment;
+- docs/catalog match the merged implementation;
+- residual risks are explicit and accepted by the owner.
 
-## Primer incremento técnico
+## 3. Prioritized delivery
 
-La primera entrega funcional debe resolver TCP reassembly con un contrato que no presuponga punteros prestados ni memoria ilimitada. Antes de conectar a Rust, debe existir:
-- Segment descriptor con tupla dual-stack, dirección, secuencia, flags y payload prestado.
-- Copia de payload a almacenamiento acotado bajo propiedad explícita.
-- Reglas de serial arithmetic (RFC 9293) y ventana menor a 2^31.
-- Política de overlaps (preferencia conservadora: conflicto invalida dirección/flujo).
-- Señalización de gaps y retransmisiones.
-- Límites por dirección, flujo y globales.
-- Expiración por reloj monotónico.
-- FIN/RST y cierre parcial definidos.
-- Pruebas que cubran wrap-around y SYN/FIN sequence consumption.
+| Phase | Scope | Exit criteria |
+|---|---|---|
+| 3A. Source and test audit | Trace capture/decoder/reassembly/ABI/CLI/UI, inspect tests and CI, classify defects | File/function-level findings, reproducible baseline and prioritized backlog |
+| 3B. Capture hardening | TPACKET metadata validation, syscall error handling, ring drop/freeze semantics, stop/join races | malformed ring tests, fault injection, concurrent stop, loss accounting |
+| 3C. IP integration | normalized IPv4/IPv6 fragment descriptor, adapter, expiry scheduling, lease release | end-to-end fragmented datagrams and RFC-conformant overlap behavior |
+| 3D. TCP and flows | bidirectional FlowKey, connection generations, TCP state, bounded stream reassembly | retransmission, reorder, overlap, gaps, wrap, FIN/RST, timeout and cap tests |
+| 3E. Protocol streams | HTTP framing, DNS RR/TCP, TLS handshake fragmentation and UDP registry | segmented stream vectors, malformed input, fuzzing and parser integration |
+| 4. Control plane | options/config, engine service, session manager, interface service, event DTO, health, REST and WS | API integration, authn/authz, loopback, cancellation, reconnect and backpressure |
+| 5. Persistence/export | SQLite, retention, JSONL, PCAP/PCAPNG, Prometheus | parse-back, crash recovery, disk-full, rotation and quotas |
+| 6. Studio live | API/WS clients, real stores, capture controls, filters, flow details and export | E2E with real backend, no mock data in live mode, error/reconnect/accessibility |
+| 7. Hardening/performance | fuzzing, ASan/UBSan/TSan, property tests, load/soak benchmarks | no unresolved critical defects; reproducible throughput/drop/CPU/RSS/p99 |
+| 8. Distribution | environment checks, SBOM, license audit, packaging, hashes, signature, provenance, rollback | clean install/upgrade/uninstall/rollback on supported OS |
+| 9. Product acceptance | threat review, support matrix, operational docs, release evidence | owner-approved GO for a precisely scoped release |
 
-## Integración y orden de cambios
+## 4. Phase 3A audit result (source review only)
 
-- Modificar módulos existentes en lugar de duplicarlos.
-- Añadir targets de prueba a CMake/Cargo/.NET/npm solo después de verificar el contrato del proyecto.
-- Mantener `main` como rama canónica; no crear branches ni PR.
-- No cambiar simultáneamente ABI pública y múltiples consumidores sin pruebas de compatibilidad.
-- Los scripts de distribución deben consumir artefactos del orquestador oficial; no mantener un segundo proceso de compilación divergente.
+Repository tree contained 66 tracked files at the audited SHA. The review inspected all 12 Markdown files under `docs/`, root README/contribution/security files, CMake/CI, native capture/decoder/reassembly, public ABI, Rust parser, .NET CLI/tests and Studio source.
 
-## Estado al corte
+Confirmed architectural gaps:
+- standalone IP reassembler is not connected to the engine decoder;
+- TCP reassembly and Flow Manager are design-only;
+- Rust parsers receive packet payloads, not reconstructed streams;
+- .NET is a CLI, not an API/session host;
+- Studio dashboard uses deterministic mock fixtures; API helper only checks `/health`;
+- Windows capture is optional and not target-host validated;
+- physical capture, fuzzing, sanitizer, benchmark and release acceptance are not evidenced by CI #246.
 
-Fase 0: **IMPLEMENTED** mediante este catálogo y documentos de flujo/contrato.  
-Fase 1: **NOT IMPLEMENTED**; IP reassembly existe aislado, TCP/FlowManager e integración siguen pendientes.  
-Fases 2–7: **PLANNED/PARTIAL** según catálogo.  
-Build/CTest integral: **NOT RUN** en este entorno de edición remota.
+Source-review risks to investigate with targeted tests (not yet confirmed defects):
+- Linux TPACKET block/packet metadata validation and malformed-ring handling;
+- `PACKET_IGNORE_OUTGOING` setup result is ignored, so incoming-only behavior is not guaranteed by current source on every kernel;
+- worker shutdown, ring release and engine lifetime under concurrent stop/destroy;
+- IPv4/IPv6 fragment descriptor correctness and integration semantics;
+- decoder behavior on truncated/non-initial fragments and IPv6 extension chains;
+- Windows capture cleanup and SDK/driver compatibility.
+
+## 5. First implementation sequence
+
+Do not begin with TCP or UI in isolation. First:
+1. Add deterministic tests/fault injection for Linux capture ring metadata and shutdown.
+2. Harden capture setup rollback and report unsupported options explicitly.
+3. Define a normalized fragment descriptor from the decoder (addresses, family, ID, protocol/Next Header, byte offset, MF flag, payload bounds).
+4. Connect IP reassembler with a single owner per engine/capture and scheduled expiry.
+5. Test completed payload handoff and release on every branch.
+6. Only then implement Flow Manager/TCP stream reassembly.
+
+## 6. Critical TCP contract before coding
+
+- Canonical bidirectional 5-tuple plus connection generation.
+- Separate directional sequence state; serial arithmetic modulo 2^32 and active window below 2^31.
+- SYN/FIN consume sequence space; RST closes immediately.
+- Deterministic retransmission and overlap handling; conflicts taint or close the stream.
+- Gap signaling; no parser receives fabricated contiguous data.
+- Per-direction, per-flow and global memory caps; interval caps; bounded queues.
+- Monotonic timeout and explicit eviction reason.
+- Metrics for observed/unique/delivered bytes, retransmits, gaps, overlaps, drops and active flows.
+
+## 7. Delivery and acceptance
+
+Each PR must state its phase, scope, risks, commands, CI status and residual debt. Required GitHub checks are defined in the active Ruleset and summarized in [RECTIFICATION_STATUS.md](RECTIFICATION_STATUS.md). Do not self-approve or bypass review.
+
+The owner decides ACCEPTED/GO. Until all gates are met, product maturity remains engineering foundation / NO-GO for production deployment.
