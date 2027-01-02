@@ -62,7 +62,7 @@ Promiscuous capture is NOT IMPLEMENTED by this change. If added later, use per-s
 3. Create socket and configure PACKET_VERSION/RX_RING.
 4. Bind socket.
 5. Apply direction filter and verify syscall result.
-6. Apply promiscuous membership if requested.
+6. Promiscuous membership is not part of this implementation; do not alter interface flags.
 7. mmap ring.
 8. Initialize synchronization and worker.
 9. Publish output capture handle only after all steps succeed.
