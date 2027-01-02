@@ -1,6 +1,6 @@
 # ARGOS architecture and implementation boundaries
 
-**Audited baseline:** `main@687d875b741e99b80d5cc1094752ac64a9a61a78` (2027-01-02).
+**Audited baseline:** `main@9b5f37abaca27f271d8e00cabd2d740710052e3a` (2027-01-02).
 
 ## 1. Product boundary
 
@@ -116,3 +116,7 @@ Studio's `App.tsx` imports demo telemetry/flows/events from `src/lib/mock.ts`. `
 - [RFC 1071 — Internet checksum](https://www.rfc-editor.org/rfc/rfc1071)
 - [Linux PACKET_MMAP](https://docs.kernel.org/networking/packet_mmap.html)
 - [NDIS filter driver installation](https://learn.microsoft.com/windows-hardware/drivers/network/ndis-filter-driver-installation)
+
+## Current acceptance baseline — 2027-01-02
+
+Current main SHA: `9b5f37abaca27f271d8e00cabd2d740710052e3a`; CI #253 passed 8/8 configured jobs. Linux capture source is not physical-hardware accepted; Windows NDISAPI remains opt-in/unverified; IP reassembly, checksum and ICMP are leaf modules; TCP/Flow Manager, API/WS and Studio live are not implemented. See [current status](CURRENT_STATUS_AND_PROGRESS.md) and [local/beta plan](LOCAL_BETA_VALIDATION_PLAN.md).

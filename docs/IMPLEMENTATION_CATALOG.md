@@ -1,7 +1,7 @@
 # ARGOS implementation catalog
 
 **Catalog version:** 1.1  
-**Audited source:** `main@687d875b741e99b80d5cc1094752ac64a9a61a78`  
+**Audited source:** `main@9b5f37abaca27f271d8e00cabd2d740710052e3a`  
 **Tree size:** 66 tracked files (recursive Git tree, 2027-01-02).
 
 ## 1. State vocabulary
@@ -103,3 +103,7 @@ At the 2027-01-02 audit, GitHub API reported `main` at `687d875...`, CI run #246
 ## 6. Documentation update policy
 
 When a module changes, update its stable ID/status, runtime data flow, security implications, test matrix, roadmap gate and README capability summary in the same PR. Preserve historical audit dates and do not backdate new verification.
+
+## Current evidence snapshot — 2027-01-02
+
+main SHA is `9b5f37abaca27f271d8e00cabd2d740710052e3a`; CI push run #253 completed 8/8 PASS. Native Windows uses the stub with NDISAPI disabled. This does not prove physical capture, TCP reassembly, Studio live, fuzz, sanitizers, benchmarks or release acceptance. Weighted progress is provisionally 28/100; see [current status](CURRENT_STATUS_AND_PROGRESS.md).

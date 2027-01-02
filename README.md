@@ -105,3 +105,8 @@ This is an integration candidate, not a validated Windows capture product. Revie
 `main` is the canonical integration branch and is protected by Ruleset **Protect main** (ID `31068232`, verified 2027-01-02). Changes must use a topic branch and Pull Request; do not push directly to `main`, force-push it, delete it or bypass required review/checks. Required CI contexts are listed in [RECTIFICATION_STATUS.md](docs/RECTIFICATION_STATUS.md). A ruleset configuration check is not the same as a functional push-rejection test.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [architecture](docs/ARCHITECTURE.md), [data flow](docs/DATA_FLOW.md), [implementation catalog](docs/IMPLEMENTATION_CATALOG.md), [test strategy](docs/TEST_STRATEGY.md) and [roadmap](docs/DEVELOPMENT_ROADMAP.md).
+
+
+## Current status — 2027-01-02
+
+Current canonical evidence: [main commit](https://github.com/JIMP8989/ARGOS/commit/9b5f37abaca27f271d8e00cabd2d740710052e3a), [CI run #253](https://github.com/JIMP8989/ARGOS/actions/runs/53243844999) completed 8/8 PASS. This is CI evidence only, not physical capture or product acceptance. Provisional weighted functional progress is 28%; see [CURRENT_STATUS_AND_PROGRESS.md](docs/CURRENT_STATUS_AND_PROGRESS.md). Local HP OMEN validation is NOT RUN; beta is NOT READY. The executable local checklist is [LOCAL_BETA_VALIDATION_PLAN.md](docs/LOCAL_BETA_VALIDATION_PLAN.md).

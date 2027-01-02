@@ -100,3 +100,7 @@ Additional integration tests required:
 ## 8. Verification status
 
 Source implementation and test source are present. This documentation audit did not execute CMake/CTest or run the test binary. Therefore test execution is NOT RUN in this audit; use CI logs tied to a specific SHA for PASS evidence.
+
+## Current integration state — 2027-01-02
+
+CI #253 passed configured native tests including the isolated IP reassembly target. This is PASS for the leaf test suite only. Decoder→reassembler adapter, expiry scheduling, transport handoff and release on all success/error/cancel paths remain NOT IMPLEMENTED. Status: IMPLEMENTED isolated / CI PASS for existing tests / integration NOT IMPLEMENTED / owner acceptance NOT ACCEPTED. See [current status](CURRENT_STATUS_AND_PROGRESS.md).

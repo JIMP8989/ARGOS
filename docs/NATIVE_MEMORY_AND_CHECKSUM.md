@@ -67,3 +67,7 @@ ctest --test-dir build -C Release --output-on-failure
 ```
 
 ASan/UBSan and TSan must be separate builds on supported toolchains. Record exact compiler, OS, flags, SHA, command, exit code and sanitizer logs.
+
+## Current integration/evidence state — 2027-01-02
+
+BufferPool, checksum and ICMP remain leaf modules, not a complete live pipeline. CI #253 passed configured native tests; it did not run ASan/UBSan/TSan or soak on the owner laptop. Checksum/ICMP integration with complete datagrams/events and BufferPool integration with IP/TCP remain pending. BufferPool uses a mutex; do not describe it as lock-free. See [local/beta plan](LOCAL_BETA_VALIDATION_PLAN.md).

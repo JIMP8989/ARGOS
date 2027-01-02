@@ -122,3 +122,7 @@ Fuzz target must exercise segment insertion, sequence arithmetic, overlap, inter
 ## 10. Implementation gate
 
 Do not start Rust stream parser integration until the reassembler exposes a tested API for ordered contiguous bytes, gap notifications, end-of-stream, taint status, bounded lifetime and backpressure. Do not claim TCP reassembly from this design document.
+
+## Current implementation state — 2027-01-02
+
+This remains DESIGN ONLY. TCP reassembly and Flow Manager are not implemented in the current source tree. Numeric limits in this document are proposals, not approved or benchmarked runtime settings. CI #253 cannot establish PASS for absent functionality. Implement flow contract and resource bounds first, then unit/negative/integration/fuzz/sanitizer tests. Do not claim stream inspection before those gates pass. See [current status](CURRENT_STATUS_AND_PROGRESS.md).

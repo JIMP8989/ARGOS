@@ -57,7 +57,7 @@ References:
 
 ## 5. CI evidence snapshot
 
-GitHub API audit on 2027-01-02 reported run #246 completed/success with eight required jobs on `687d875b741e99b80d5cc1094752ac64a9a61a78`: Rust, .NET control plane, Bash Ubuntu, Native Ubuntu, Bash macOS, Native Windows, Studio React/TypeScript and PowerShell Windows.
+GitHub API audit on 2027-01-02 reported run #253 completed/success with eight required jobs on `9b5f37abaca27f271d8e00cabd2d740710052e3a`: Rust, .NET control plane, Bash Ubuntu, Native Ubuntu, Bash macOS, Native Windows, Studio React/TypeScript and PowerShell Windows.
 
 This is PASS for those configured jobs only. It does not prove:
 - real Linux/Windows NIC capture;
@@ -97,3 +97,9 @@ These scripts run the configured build/test stack and collect logs. A successful
 ## 8. Acceptance boundary
 
 A phase is not accepted until tests cover its producer and real consumer, failure/rollback paths, resource limits and security implications. The owner explicitly accepts the scoped capability/version. A green CI pipeline is necessary but not sufficient for product GO.
+
+## Current main CI and local evidence — 2027-01-02
+
+[Run #253](https://github.com/JIMP8989/ARGOS/actions/runs/53243844999) completed/success with eight jobs: Native Ubuntu, Native Windows, Rust, .NET, Bash Ubuntu, Bash macOS, PowerShell Windows and Studio. Native Windows builds stub, not NDISAPI. Studio runs install/typecheck/build, not live E2E. No job is a physical HP OMEN capture test.
+
+`scripts/verify-local.ps1` runs native configure/build, CTest, Cargo, .NET build/contract and Studio dependency/build with per-step logs. Also run `pwsh ./argos.ps1 test` for orchestrator tests and native ABI self-test. See [local/beta plan](LOCAL_BETA_VALIDATION_PLAN.md).

@@ -1,6 +1,6 @@
 # ARGOS data flow, ownership and event contracts
 
-**Baseline:** `main@687d875b741e99b80d5cc1094752ac64a9a61a78`.
+**Baseline:** `main@9b5f37abaca27f271d8e00cabd2d740710052e3a`.
 
 ## 1. Implemented path
 
@@ -94,3 +94,7 @@ Avoid unbounded arbitrary maps and packet payloads. Include provenance and quali
 - API binds to loopback by default; remote access requires explicit authentication and authorization.
 - Do not persist HTTP bodies, cookies, credentials, TLS secrets or arbitrary payloads by default.
 - Export and retention require explicit opt-in, quotas and cleanup semantics.
+
+## Current end-to-end evidence boundary — 2027-01-02
+
+CI #253 passed 8/8 configured jobs. This is not a test of NIC→IP→TCP→L7→API→Studio. IP adapter, TCP/Flow, event DTO, REST/WS and Studio live edges remain unimplemented. HP OMEN local execution is NOT RUN. See [local/beta validation plan](LOCAL_BETA_VALIDATION_PLAN.md).
