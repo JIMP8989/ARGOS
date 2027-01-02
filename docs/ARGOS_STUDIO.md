@@ -1,6 +1,6 @@
 # ARGOS Studio — UX, UI and integration contract
 
-**Audited source:** `main@687d875b741e99b80d5cc1094752ac64a9a61a78`.
+**Audited source:** `main@9b5f37abaca27f271d8e00cabd2d740710052e3a`.
 
 ## 1. Product role
 
@@ -101,3 +101,7 @@ Acceptance for scale requires measured dataset size, browser, device, pagination
 - [ ] Reduced motion and responsive layouts.
 - [ ] E2E tests against a real local control-plane instance.
 - [ ] Bundle analysis and performance tests with stated device/browser.
+
+## Current beta gate — 2027-01-02
+
+Studio remains DEMO / SIMULATED. CI #253 proves dependency install and build/type-check only, not backend connectivity. .NET has no session API or WebSocket. Live mode is blocked until versioned DTO/API/session lifecycle, bounded event stream, sequence/gap handling, reconnect, no mock fallback and E2E with a real local engine are implemented. See [current status](CURRENT_STATUS_AND_PROGRESS.md).
