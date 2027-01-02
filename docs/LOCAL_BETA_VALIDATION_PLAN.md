@@ -1,6 +1,7 @@
 # ARGOS — plan local y beta para HP OMEN
 
-**Corte:** 2027-01-02 · **SHA:** `9b5f37abaca27f271d8e00cabd2d740710052e3a`  
+**Corte:** 2027-01-02 · **SHA main:** `32cf96b06130cba5fa2470f99263df334c7e5cac`  
+**CI post-merge:** [run #255](https://github.com/JIMP8989/ARGOS/actions/runs/53245256911) — SUCCESS, 8/8 jobs sobre el SHA indicado.
 **Equipo:** HP OMEN 15-ce018dx, i7-7700HQ AVX2, 16 GB RAM, GTX 1050 4 GB, Windows 11 x64.  
 **Ejecución:** NOT RUN. Este documento no afirma que el equipo ya haya sido probado.
 
