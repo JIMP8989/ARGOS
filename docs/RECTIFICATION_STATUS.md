@@ -139,3 +139,14 @@ The inspected `package.json` declares React 18, Vite 6 and Recharts `^2.15.0`. T
 ## Supersession notice — 2027-01-02
 
 This document preserves the earlier audit snapshot and its historical findings. Its prior main SHA, CI run and Ruleset observations are historical, not current metadata. The authoritative current status, weighted percentage, backlog and beta verdict are in [CURRENT_STATUS_AND_PROGRESS.md](CURRENT_STATUS_AND_PROGRESS.md); local laptop test instructions are in [LOCAL_BETA_VALIDATION_PLAN.md](LOCAL_BETA_VALIDATION_PLAN.md). Current main SHA is `9b5f37abaca27f271d8e00cabd2d740710052e3a`; CI run #253 completed 8/8 PASS. Do not use historical run #246 as the current CI result.
+
+
+## Addendum — capture remediation evidence (2027-01-02)
+
+Current main at the time of this addendum: `2764c81d2503c924750b7007c904cf7f410b42ef`. Post-merge CI run #271 (ID 53249799096) completed 8/8 PASS.
+
+- CAP-001 direction filtering: PR #19 MERGED; INCOMING/OUTGOING/BOTH, ENOPROTOOPT fallback, degraded-state flag and Windows UNSUPPORTED policy are implemented and covered by CI. Physical Linux/NIC behavior remains NOT VERIFIED.
+- CAP-002 TPACKET_V3: PR #21 MERGED; full-block metadata prevalidation, malformed-block counter, rate-limited warning, block release and backward-compatible capture stats size are implemented and covered by CI. Physical ring fault injection remains NOT VERIFIED.
+- Windows CI continues to build the stub, not NDISAPI. macOS remains a capture stub. Neither is accepted as a physical backend.
+- The earlier finding that PACKET_IGNORE_OUTGOING was ignored is superseded by PR #19. The historical audit text is retained; this addendum is the current implementation state.
+- CAP-003 lifecycle, CAP-004 drop-counter separation, TCP reassembly, Flow Manager and the end-to-end pipeline remain open.
