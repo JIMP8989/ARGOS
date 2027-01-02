@@ -1,0 +1,44 @@
+name: ARGOS Rust Parser Fuzz Smoke
+
+on:
+  pull_request:
+    paths:
+      - "rust/**"
+      - ".github/workflows/fuzz.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "23 4 * * 0"
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz-smoke:
+    name: Parser fuzz smoke (non-blocking)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install nightly Rust
+        run: |
+          rustup toolchain install nightly --profile minimal
+          rustup default nightly
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --locked
+      - name: Fuzz HTTP/1 (1000 iterations)
+        working-directory: rust
+        timeout-minutes: 5
+        continue-on-error: true
+        run: cargo fuzz run http1 -- -runs=1000 -max_len=65536 -timeout=5
+      - name: Fuzz DNS (1000 iterations)
+        working-directory: rust
+        timeout-minutes: 5
+        continue-on-error: true
+        run: cargo fuzz run dns -- -runs=1000 -max_len=65536 -timeout=5
+      - name: Fuzz TLS ClientHello (1000 iterations)
+        working-directory: rust
+        timeout-minutes: 5
+        continue-on-error: true
+        run: cargo fuzz run tls_client_hello -- -runs=1000 -max_len=65536 -timeout=5
