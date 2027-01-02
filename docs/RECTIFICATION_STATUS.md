@@ -150,3 +150,8 @@ Current main at the time of this addendum: `2764c81d2503c924750b7007c904cf7f410b
 - Windows CI continues to build the stub, not NDISAPI. macOS remains a capture stub. Neither is accepted as a physical backend.
 - The earlier finding that PACKET_IGNORE_OUTGOING was ignored is superseded by PR #19. The historical audit text is retained; this addendum is the current implementation state.
 - CAP-003 lifecycle, CAP-004 drop-counter separation, TCP reassembly, Flow Manager and the end-to-end pipeline remain open.
+
+
+## Addendum — ARG-018 CI evidence (2027-01-02)
+
+PR #23 MERGED. CI run #274 and post-merge #275 passed 8/8. ASan+UBSan and TSan passed 7/7 CTest each in run 53250783441; HTTP/1, DNS and TLS ClientHello fuzz smoke passed 1,000 iterations each in run 53250783473. This does not mark local L6 PASS or sustained fuzzing complete. Ruleset unchanged; new workflows remain non-blocking.
