@@ -25,7 +25,7 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - name: Configure
         run: cmake -S . -B build -DARGOS_BUILD_TESTS=ON
@@ -47,9 +47,9 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 8.0.x
       - name: Validate Bash syntax
@@ -62,15 +62,15 @@ jobs:
     name: Rust
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --manifest-path rust/Cargo.toml --locked
   dotnet:
     name: .NET control plane
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 8.0.x
       - run: dotnet build dotnet/Argos.Control/Argos.Control.csproj --configuration Release
@@ -81,9 +81,9 @@ jobs:
     name: PowerShell orchestrator (windows-latest)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 8.0.x
       - name: Validate PowerShell syntax
@@ -107,11 +107,20 @@ jobs:
       run:
         working-directory: argos-studio
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
+          node-version: 24
+          package-manager-cache: false
+      - name: Install exact dependency graph from committed lockfile
+        run: npm ci --no-audit --no-fund
+      - name: Verify npm did not modify the committed lockfile
+        run: |
+          git diff --exit-code -- package-lock.json
+          test -z "$(git status --porcelain -- package-lock.json)"
       - name: Type-check and production build
         run: npm run build
+      - name: Verify lockfile remains unchanged after build
+        run: |
+          git diff --exit-code -- package-lock.json
+          test -z "$(git status --porcelain -- package-lock.json)"
