@@ -5,7 +5,7 @@
 - `main` is the only canonical integration branch.
 - Create a narrowly scoped topic branch from the current `main`; submit a Pull Request back to `main`.
 - Never push directly to `main`, force-push it, delete it, disable its ruleset or use a bypass actor.
-- The active Ruleset `Protect main` requires a Pull Request, one approval and eight required status checks. The PR author/automation must not self-approve.
+- The observed Ruleset `Protect main` requires a Pull Request and eight required status checks; required approving reviews are configured as zero in the 2027-01-02 snapshot. Re-read the live Ruleset before every merge. Never bypass protection.
 - Do not merge while checks are pending/failed, approval is stale, conflicts exist or the diff exceeds the declared scope.
 - Delete the topic branch after merge when permitted; verify the remote ref is gone. Do not claim cleanup if the delete operation was not confirmed.
 - Do not commit generated build trees, local captures, packet payloads, credentials, tokens or machine-specific paths.
@@ -71,3 +71,8 @@ Use the terms PLANNED, IMPLEMENTED, PARTIAL, PASS, FAIL, NOT RUN, BLOCKED, SIMUL
 ## 7. Documentation
 
 When behavior changes, update all affected canonical documents in the same PR: README, architecture, data flow, catalog, security, test strategy and module-specific design. Keep historical audit facts dated and do not rewrite history as if a later check had run earlier.
+
+
+## 8. Current governance and evidence snapshot — 2027-01-02
+
+Ruleset Protect main (ID 31068232) is active. The observed configuration requires PR-based integration and eight status contexts; required approving reviews are set to zero in this snapshot. Re-read the live Ruleset before governance-sensitive actions. CI push run #253 completed 8/8 PASS. This API snapshot is not a functional direct-push/force-push rejection test. Never bypass protection.
