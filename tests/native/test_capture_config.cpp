@@ -18,6 +18,10 @@ namespace {
 void test_capture_mode_parse() {
   argos_capture_config config{};
   uint32_t flags = 99;
+  CHECK(argos_capture_config_read_flags(nullptr, &flags));
+  CHECK(flags == 0);
+  CHECK(argos_capture_normalize_direction(flags) == ARGOS_CAPTURE_FLAG_INCOMING);
+
   config.struct_size = sizeof(config);
   CHECK(argos_capture_config_read_flags(&config, &flags));
   CHECK(flags == 0);
