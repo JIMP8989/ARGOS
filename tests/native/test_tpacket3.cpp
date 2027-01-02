@@ -41,6 +41,7 @@ void test_valid_block_and_packet() {
                                        &packet, &data_offset));
   CHECK(packet->tp_snaplen == 14);
   CHECK(data_offset == first + TPACKET3_HDRLEN);
+  CHECK(argos_tpacket3_validate_all_packets(fixture.bytes.data(), length, first, count));
 }
 
 void test_rejects_bad_block_metadata() {
@@ -90,6 +91,33 @@ void test_rejects_bad_next_offset() {
   CHECK(!argos_tpacket3_validate_next(1024, 1000, aligned_header));
   CHECK(!argos_tpacket3_validate_next(1024, 128, 0));
 }
+
+void test_capture_tpacket_malformed_block() {
+  Fixture fixture;
+  auto* block = reinterpret_cast<struct tpacket_block_desc*>(fixture.bytes.data());
+  block->version = TPACKET_V1;
+  uint64_t malformed_blocks = 0;
+  CHECK(argos_tpacket3_reject_block(fixture.bytes.data(), &malformed_blocks) == 1);
+  CHECK(malformed_blocks == 1);
+  CHECK(block->hdr.bh1.block_status == TP_STATUS_KERNEL);
+}
+
+void test_capture_tpacket_offset_overflow() {
+  Fixture fixture;
+  auto* block = reinterpret_cast<struct tpacket_block_desc*>(fixture.bytes.data());
+  auto* packet = reinterpret_cast<struct tpacket3_hdr*>(
+      fixture.bytes.data() + fixture.packet_offset);
+  packet->tp_mac = 0xffffffffU;
+  uint32_t first = 0, count = 0, length = 0;
+  CHECK(argos_tpacket3_validate_block(fixture.bytes.data(), 4096,
+                                      &first, &count, &length));
+  CHECK(!argos_tpacket3_validate_all_packets(fixture.bytes.data(), length,
+                                              first, count));
+  uint64_t malformed_blocks = 0;
+  CHECK(argos_tpacket3_reject_block(fixture.bytes.data(), &malformed_blocks) == 1);
+  CHECK(malformed_blocks == 1);
+  CHECK(block->hdr.bh1.block_status == TP_STATUS_KERNEL);
+}
 } // namespace
 
 int main() {
@@ -97,5 +125,7 @@ int main() {
   test_rejects_bad_block_metadata();
   test_rejects_bad_packet_metadata();
   test_rejects_bad_next_offset();
+  test_capture_tpacket_malformed_block();
+  test_capture_tpacket_offset_overflow();
   return 0;
 }
