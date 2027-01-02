@@ -43,6 +43,12 @@ extern "C" {
 #define ARGOS_TRANSPORT_UDP 17u
 #define ARGOS_CAPTURE_STATS_KERNEL_DROPS_UNAVAILABLE 0x00000001u
 #define ARGOS_CAPTURE_STATS_OUTGOING_FILTER_UNAVAILABLE 0x00000002u
+#define ARGOS_CAPTURE_STATS_OUTGOING_NOT_EXCLUDED ARGOS_CAPTURE_STATS_OUTGOING_FILTER_UNAVAILABLE
+
+#define ARGOS_CAPTURE_FLAG_INCOMING 0x00000001u
+#define ARGOS_CAPTURE_FLAG_OUTGOING 0x00000002u
+#define ARGOS_CAPTURE_FLAG_BOTH (ARGOS_CAPTURE_FLAG_INCOMING | ARGOS_CAPTURE_FLAG_OUTGOING)
+#define ARGOS_CAPTURE_FLAG_DIRECTION_MASK ARGOS_CAPTURE_FLAG_BOTH
 
 typedef struct argos_engine argos_engine;
 typedef struct argos_capture argos_capture;
@@ -56,6 +62,8 @@ typedef struct argos_capture_config {
   uint32_t block_count;
   uint32_t frame_size;
   uint32_t retire_timeout_ms;
+  /* Optional: zero preserves legacy incoming-only behavior. */
+  uint32_t capture_flags;
 } argos_capture_config;
 
 typedef struct argos_engine_config {
