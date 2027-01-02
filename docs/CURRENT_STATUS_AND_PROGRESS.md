@@ -7,7 +7,7 @@
 ## 1. Qué está realmente verificado
 
 - PR #13–#19 integrados en main.
-- PR #17 y #18 documentales: ambos fusionados; PR #18 cerró la reconciliación de SHA/CI previa a CAP-001.
+- PR #17, #18 y #20 documentales fusionados; PR #20 actualizó el estado operativo tras CAP-001/002.
 - CI post-merge #267: ocho jobs PASS sobre `ec2e90b5add3fc5b2f930657bfe818f800a92bfd`.
 - PR #16 fue fusionado; run #256 completó 8/8 PASS. Añadió validadores sintéticos TPACKET_V3 y un flag de diagnóstico para el filtro saliente.
 - PR #19 implementa INCOMING/OUTGOING/BOTH y política ENOPROTOOPT con fallback cBPF; otros errores del option syscall fallan setup. CAP-001 está implementado en source/CI, pero NOT ACCEPTED hasta prueba física Linux/NIC.
@@ -21,7 +21,7 @@
 
 | Capacidad | Estado | Pendiente principal |
 |---|---|---|
-| Linux AF_PACKET/TPACKET_V3 | IMPLEMENTED (dirección + validación metadata) / NOT ACCEPTED | Captura física Linux, fault injection, contador de bloques malformados, stop/join y stress |
+| Linux AF_PACKET/TPACKET_V3 | IMPLEMENTED (dirección + validación metadata + contador malformados) / NOT ACCEPTED | Captura física Linux, fault injection de ring real, stop/join y stress |
 | Windows NDISAPI | PARTIAL / NOT VERIFIED | SDK, Common.h, .lib, WinpkFilter, Windows 11 real |
 | macOS capture | UNSUPPORTED | Backend no existe |
 | Decoder L2–L4 | PARTIAL | Más negativos; no llama IP reassembler |
