@@ -285,3 +285,16 @@ Este backlog es deliberadamente de planificación; no forma parte de la implemen
 **PRODUCTO INTEGRAL: NO-GO / NOT ACCEPTED.** No hay evidencia suficiente para declarar preparación de producción, seguridad, rendimiento, soporte físico multiplataforma ni aceptación del propietario.
 
 **Criterio de cierre de Fase 3A:** este documento puede someterse a revisión como artefacto documental. No autoriza merge automático ni aceptación técnica del Hito 1. PR de esta fase debe permanecer abierto y no mergearse; esperar CI y revisión/aprobación humana conforme al proceso vigente.
+
+
+## Addendum — CAP-001 direction filtering (2027-01-02)
+
+This PR implements the direction-filter configuration and Linux behavior separately from TPACKET_V3 metadata validation.
+
+- The public capture config appends an optional direction field; the legacy struct size preserves the incoming-only default.
+- Linux incoming-only prefers PACKET_IGNORE_OUTGOING; ENOPROTOOPT is non-fatal, logged, and triggers cBPF fallback. If fallback also fails, capture stats expose ARGOS_CAPTURE_STATS_OUTGOING_NOT_EXCLUDED.
+- Other PACKET_IGNORE_OUTGOING errors fail setup. Outgoing-only uses a cBPF packet-type filter; BOTH installs no direction filter.
+- Windows rejects explicit direction flags as UNSUPPORTED until equivalent behavior exists.
+- Unit tests cover INCOMING/OUTGOING/BOTH parsing, legacy/intermediate struct sizes, unsupported-option fallback policy and fatal non-ENOPROTOOPT errors.
+
+**Evidence boundary:** implementation is source-level; CI is pending. This is not physical Linux capture evidence. CAP-001 remains NOT ACCEPTED until a Linux host/NIC run verifies packet direction and degraded-mode reporting. This addendum does not close CAP-002 or lifecycle work.
