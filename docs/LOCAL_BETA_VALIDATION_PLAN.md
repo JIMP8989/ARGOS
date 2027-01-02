@@ -1,7 +1,7 @@
 # ARGOS — plan local y beta para HP OMEN
 
-**Corte:** 2027-01-02 · **SHA main:** `2764c81d2503c924750b7007c904cf7f410b42ef`  
-**CI post-merge:** [run #271](https://github.com/JIMP8989/ARGOS/actions/runs/53249799096) — SUCCESS, 8/8 jobs sobre el SHA indicado. CAP-001/002 están implementados en source/CI; validación física de captura/ring sigue NOT RUN.
+**Corte:** 2027-01-02 · **SHA main:** `80c023ab1a9a7c9cb31d0b2c9740ed5d7a99cf49`  
+**CI post-merge:** [run #275](https://github.com/JIMP8989/ARGOS/actions/runs/53251002281) — SUCCESS, 8/8 jobs sobre el SHA indicado. CAP-001/002 están implementados en source/CI; validación física de captura/ring sigue NOT RUN.
 **Equipo:** HP OMEN 15-ce018dx, i7-7700HQ AVX2, 16 GB RAM, GTX 1050 4 GB, Windows 11 x64.  
 **Ejecución:** NOT RUN. Este documento no afirma que el equipo ya haya sido probado.
 
@@ -135,3 +135,8 @@ Guardar SHA/branch, UTC, OS build/kernel, CPU/RAM/NIC/driver (sin MAC), toolchai
 **Beta pública:** soporte publicado, instalador, SBOM, hashes, firma/provenance, privacidad/retención, uninstall/rollback y soporte.
 
 **Decisión actual: NOT READY.**
+
+
+## L6 — estado CI frente a validación local
+
+ASan+UBSan y TSan pasaron en runners Ubuntu de GitHub (7/7 CTest cada configuración); fuzz smoke pasó 1,000 iteraciones por parser. Esto NO marca L6 como PASS: la prueba local/soak de 30 minutos en HP OMEN sigue NOT RUN.
