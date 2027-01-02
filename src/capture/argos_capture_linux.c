@@ -62,7 +62,7 @@ static void process_block(struct argos_capture* capture, uint32_t block_index) {
         argos_tpacket3_reject_block(base, &capture->malformed_blocks);
     if (rejected == 1 || (rejected % 1024U) == 0) {
       fprintf(stderr,
-              "ARGOS: rejected malformed TPACKET_V3 block (total=%llu).\\n",
+              "ARGOS: rejected malformed TPACKET_V3 block (total=%llu).\n",
               (unsigned long long)rejected);
     }
     return;
@@ -156,7 +156,7 @@ static int32_t apply_capture_direction(struct argos_capture* capture,
     if (attach_direction_filter(capture->socket_fd, direction) == 0)
       return ARGOS_STATUS_OK;
     const int error_number = errno;
-    fprintf(stderr, "ARGOS: outgoing-only filter installation failed (errno=%d).\\n",
+    fprintf(stderr, "ARGOS: outgoing-only filter installation failed (errno=%d).\n",
             error_number);
     return capture_errno_status(error_number);
   }
@@ -172,21 +172,21 @@ static int32_t apply_capture_direction(struct argos_capture* capture,
         argos_capture_ignore_outgoing_result(result, error_number, ENOPROTOOPT);
     if (policy == ARGOS_CAPTURE_FILTER_APPLIED) return ARGOS_STATUS_OK;
     if (policy == ARGOS_CAPTURE_FILTER_FATAL) {
-      fprintf(stderr, "ARGOS: PACKET_IGNORE_OUTGOING failed (errno=%d).\\n",
+      fprintf(stderr, "ARGOS: PACKET_IGNORE_OUTGOING failed (errno=%d).\n",
               error_number);
       return capture_errno_status(error_number);
     }
     fprintf(stderr,
-            "ARGOS: PACKET_IGNORE_OUTGOING is unsupported; trying cBPF fallback.\\n");
+            "ARGOS: PACKET_IGNORE_OUTGOING is unsupported; trying cBPF fallback.\n");
   }
 #else
   fprintf(stderr,
-          "ARGOS: PACKET_IGNORE_OUTGOING is unavailable in build headers; trying cBPF fallback.\\n");
+          "ARGOS: PACKET_IGNORE_OUTGOING is unavailable in build headers; trying cBPF fallback.\n");
 #endif
 
   if (attach_direction_filter(capture->socket_fd,
                               ARGOS_CAPTURE_FLAG_INCOMING) == 0) {
-    fprintf(stderr, "ARGOS: incoming-only cBPF fallback installed.\\n");
+    fprintf(stderr, "ARGOS: incoming-only cBPF fallback installed.\n");
     return ARGOS_STATUS_OK;
   }
 
@@ -194,7 +194,7 @@ static int32_t apply_capture_direction(struct argos_capture* capture,
   (void)argos_capture_fallback_filter_result(-1, &capture->stats_flags);
   fprintf(stderr,
           "ARGOS: warning: outgoing packets could not be excluded (fallback errno=%d); "
-          "capture continues in degraded mode.\\n",
+          "capture continues in degraded mode.\n",
           fallback_error);
   return ARGOS_STATUS_OK;
 }
