@@ -102,3 +102,10 @@ Reference: [Linux kernel Packet MMAP documentation](https://docs.kernel.org/netw
 ## Current validation boundary — 2027-01-02
 
 CI validates configuration/policy helpers and compilation on GitHub runners, not physical NIC capture or runtime packet-direction filtering. Keep reliability/performance claims NOT VERIFIED until kernel, NIC, driver, permissions, workload, drops and stop behavior are measured. See [local/beta plan](LOCAL_BETA_VALIDATION_PLAN.md).
+
+
+## CAP-002 — malformed TPACKET_V3 block handling
+
+The Linux capture worker validates all packet metadata in a block before delivering any packet from that block. A malformed block is rejected atomically at block granularity: no partial packet delivery occurs, the malformed-block counter increments, a rate-limited warning is emitted, and the block status is returned to TP_STATUS_KERNEL before processing returns.
+
+The counter is exposed as the appended `argos_capture_stats.malformed_blocks` field. The legacy stats struct size remains supported. Synthetic CTest coverage exercises malformed metadata, offset overflow, counter increment and block release. Physical ring fault injection remains NOT VERIFIED.
