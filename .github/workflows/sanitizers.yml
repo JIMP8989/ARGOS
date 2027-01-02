@@ -1,0 +1,50 @@
+name: ARGOS Native Sanitizers
+
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "include/**"
+      - "tests/**"
+      - "CMakeLists.txt"
+      - ".github/workflows/sanitizers.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  asan-ubsan:
+    name: Native Ubuntu ASan+UBSan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1:strict_string_checks=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Configure ASan and UBSan
+        run: cmake -S . -B build-asan -DARGOS_SANITIZERS=ON -DCMAKE_BUILD_TYPE=Debug
+      - name: Build
+        run: cmake --build build-asan --parallel 2
+      - name: Run CTest
+        run: ctest --test-dir build-asan --output-on-failure
+
+  tsan:
+    name: Native Ubuntu TSan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    env:
+      TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Configure TSan separately
+        run: cmake -S . -B build-tsan -DARGOS_THREAD_SANITIZER=ON -DCMAKE_BUILD_TYPE=Debug
+      - name: Build
+        run: cmake --build build-tsan --parallel 2
+      - name: Run CTest
+        run: ctest --test-dir build-tsan --output-on-failure
