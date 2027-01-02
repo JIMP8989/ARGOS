@@ -310,6 +310,68 @@ mod tests {
         assert_eq!(parse_tls_client_hello_sni(&record).unwrap(), Some("example".to_string()));
     }
 
+
+    #[test]
+    fn rejects_dns_label_longer_than_63_bytes() {
+        let mut packet = vec![0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0];
+        packet.push(64);
+        packet.extend(std::iter::repeat(b'a').take(64));
+        packet.extend([0, 0, 1, 0, 1]);
+        assert_eq!(parse_dns_question(&packet), Err(ParseError::InvalidDnsName));
+    }
+
+    #[test]
+    #[ignore = "requires TCP stream reassembly; parser accepts complete request buffers only"]
+    fn http_request_split_across_tcp_segments_requires_reassembly() {
+        let first_segment = b"GET /partial HTTP/1.1\\r\\nHost: example.test";
+        assert_eq!(
+            parse_http1_request_bytes(first_segment, 8192, 16),
+            Err(ParseError::Incomplete)
+        );
+    }
+
+    fn wrap_client_hello(body: Vec<u8>) -> Vec<u8> {
+        let mut hello = vec![1, 0, 0, 0];
+        let handshake_length = body.len();
+        hello[1] = ((handshake_length >> 16) & 0xff) as u8;
+        hello[2] = ((handshake_length >> 8) & 0xff) as u8;
+        hello[3] = (handshake_length & 0xff) as u8;
+        hello.extend(body);
+        let mut record = vec![22, 3, 1, 0, 0];
+        let record_length = hello.len();
+        record[3] = (record_length >> 8) as u8;
+        record[4] = record_length as u8;
+        record.extend(hello);
+        record
+    }
+
+    fn minimal_client_hello_body() -> Vec<u8> {
+        let mut body = vec![0x03, 0x03];
+        body.extend([0u8; 32]);
+        body.push(0); // Empty session ID.
+        body.extend([0, 2, 0x13, 0x01]); // One cipher suite.
+        body.extend([1, 0]); // One null compression method.
+        body
+    }
+
+    #[test]
+    fn accepts_tls_client_hello_without_sni() {
+        let record = wrap_client_hello(minimal_client_hello_body());
+        assert_eq!(parse_tls_client_hello_sni(&record), Ok(None));
+    }
+
+    #[test]
+    fn rejects_malformed_tls_extension_length() {
+        let mut body = minimal_client_hello_body();
+        body.extend([0, 4]); // Four bytes of extension data.
+        body.extend([0, 0, 0, 10]); // SNI extension claims ten bytes.
+        let record = wrap_client_hello(body);
+        assert_eq!(
+            parse_tls_client_hello_sni(&record),
+            Err(ParseError::InvalidExtension)
+        );
+    }
+
     #[test]
     fn rejects_truncated_tls_record() {
         assert_eq!(parse_tls_client_hello_sni(&[22,3,1,0,10,1]), Err(ParseError::Incomplete));
