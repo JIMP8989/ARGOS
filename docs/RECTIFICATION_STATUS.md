@@ -1,7 +1,7 @@
 # ARGOS — Estado de rectificación técnica
 
-**Corte:** 2027-01-02 00:30 UTC  
-**Commit de CI más reciente verificado:** `fe89da1a054c2585606f81b89b0e93f2ed175f76`  
+**Corte:** 2027-01-02 00:45 UTC  
+**Commit de CI más reciente verificado:** `b4f1965f0138431774a35498994e30e9efdd9fd5`  
 **Rama canónica:** `main`  
 **Visibilidad del repositorio:** pública  
 **Fuente de verdad de capacidades:** `docs/IMPLEMENTATION_CATALOG.md`.
@@ -10,7 +10,7 @@
 
 La consolidación está realizada: PR #2–#9, #11 y #12 están MERGED en `main`; PR #10 fue cerrada como supersedida. No hay PRs abiertas.
 
-**CI: PASS — 8/8 jobs** en [run #240](https://github.com/JIMP8989/ARGOS/actions/runs/53222717117), ejecutado sobre `fe89da1a054c2585606f81b89b0e93f2ed175f76`. Los ocho jobs terminaron `success`. Las ejecuciones #238 y #239 también finalizaron 8/8 PASS sobre sus respectivos commits.
+**CI: PASS — 8/8 jobs** en [run #245](https://github.com/JIMP8989/ARGOS/actions/runs/53224457152), ejecutado sobre `b4f1965f0138431774a35498994e30e9efdd9fd5`. Los ocho jobs terminaron `success`. El run #245 valida la instalación reproducible de ARGOS Studio y las versiones Node.js 24 de las acciones; #240 permanece como antecedente 8/8 PASS.
 
 El bloqueo anterior ocurrió antes de asignar runners: jobs con `runner_id=0` y `steps=[]`. Tras cambiar el repositorio a público y reintentar, GitHub asignó runners y ejecutó los pasos. Esto confirma que el bloqueo de ejecución dejó de reproducirse en el repositorio público; no demuestra el saldo exacto de facturación/minutos de la cuenta.
 
@@ -31,7 +31,7 @@ El bloqueo anterior ocurrió antes de asignar runners: jobs con `runner_id=0` y 
 | ARG-011 | NOT IMPLEMENTED | No existe Flow Manager ni deduplicación por flujo. |
 | ARG-012 | MERGED — TESTED | .NET build y contrato JSON PASS; smoke test ABI .NET–nativa PASS en orquestadores. |
 | ARG-013 | DOCUMENTACIÓN MERGED | Documentación integrada; grep automatizado de aceptación NOT RUN. |
-| ARG-014 | CI PASS / SANDBOX OFFLINE LIMIT | Instalación npm y build de Studio PASS en runner GitHub. El error ENOTCACHED anterior era del sandbox offline, no prueba defecto del proyecto. |
+| ARG-014 | PASS — INSTALACIÓN REPRODUCIBLE | `argos-studio/package-lock.json` integrado; run #245 ejecuta `npm ci`, TypeScript y Vite, y comprueba que el lockfile no cambia antes ni después del build. Recharts 2.15.4 aún emite advertencia de dependencia obsoleta. |
 | ARG-015 | NOT IMPLEMENTED | SBOM, firma y provenance pendientes. |
 | ARG-016 | MERGED — NOT VERIFIED | `/dist/` añadido a Git ignore; `git check-ignore` NOT RUN. |
 | ARG-017 | NOT IMPLEMENTED | Benchmark reproducible pendiente. |
@@ -71,6 +71,47 @@ El cambio de concurrencia se encuentra en [`fe89da1`](https://github.com/JIMP898
 | Native (Ubuntu) | PASS | CMake configure/build y CTest 5/5 |
 
 El smoke test informó ABI `0x00020000` y layouts: EngineConfig=16, CaptureConfig=20, PacketInfo=68, EngineStats=112, CaptureStats=48.
+
+## Fase 2 — reproducibilidad de Studio y endurecimiento CI/CD
+
+**Commit de implementación:** [`b4f1965`](https://github.com/JIMP8989/ARGOS/commit/b4f1965f0138431774a35498994e30e9efdd9fd5)  
+**CI final:** [run #245](https://github.com/JIMP8989/ARGOS/actions/runs/53224457152) — 8/8 jobs PASS.
+
+### Reproducibilidad ARGOS Studio
+
+- Lockfile versionado: `argos-studio/package-lock.json`, lockfileVersion 3, incorporado en [`963ad61`](https://github.com/JIMP8989/ARGOS/commit/963ad61f0c07f3255f3fbbcdc805ddc90de05bc9).
+- Generación en runner GitHub: Node.js 24.24.0 / npm 11.21.3.
+- Instalación limpia: `npm ci --no-audit --no-fund` — PASS, 208 paquetes instalados.
+- TypeScript `tsc --noEmit` y Vite production build — PASS.
+- Verificación del lockfile antes y después del build — PASS; sin cambios en `package-lock.json`.
+- El job de Studio no usa caché automática de npm.
+
+### GitHub Actions
+
+- `actions/checkout@v7`, `actions/setup-node@v7` y `actions/setup-dotnet@v6`.
+- Node.js 24 configurado explícitamente en Studio.
+- Permiso global del workflow: `contents: read`; no se conceden permisos de escritura en el CI ordinario.
+- Se conservó la concurrencia: los pushes a `main` no cancelan una ejecución iniciada y los PR supersedidos sí pueden cancelarse.
+- Se inspeccionaron los logs de los ocho jobs de #245: no aparece la advertencia de deprecación Node.js 20 de las acciones que existía con checkout/setup-node/setup-dotnet v4.
+
+### Advertencias técnicas que permanecen
+
+- npm informa que `recharts@2.15.4` pertenece a la rama 2.x inactiva; migración a Recharts 3 NOT RUN.
+- npm informa que el script de instalación de `esbuild@0.25.12` no tiene aún una aprobación explícita en `allowScripts`; el build pasa, pero la política de scripts requiere revisión y aprobación versionada.
+- Vite informa un chunk JavaScript de 919.10 kB sin comprimir (268.21 kB gzip), superior al umbral de 500 kB. Code splitting y optimización de bundle NOT IMPLEMENTED; no se silenció ni elevó el umbral.
+
+### Protección de main
+
+- La API de ramas informa `protected=false` para `main`.
+- La consulta de rulesets devuelve una lista vacía.
+- Resultado: **BLOCKED / NOT CONFIGURED**. La conexión GitHub disponible no expone una operación de escritura para configurar branch protection/rulesets. No se afirma que exista protección efectiva ni se modificaron controles para eludirla.
+
+### Alcance de aceptación
+
+Fase 1 (lockfile, npm ci, instalación limpia y build reproducible): **PASS**.  
+Fase 2 (acciones Node 24, permisos de solo lectura y caché npm desactivada): **PASS**, con las advertencias de dependencias indicadas arriba.  
+Fase 3 (protección efectiva de main): **BLOCKED**.  
+Las fases de ampliación de pruebas, seguridad y distribución siguen pendientes; CI 8/8 no acredita por sí solo captura física, empaquetado instalable ni rendimiento de producción.
 
 ## Verificación pendiente / límites
 
