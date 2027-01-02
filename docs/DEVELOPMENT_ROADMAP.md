@@ -90,3 +90,8 @@ Do not begin with TCP or UI in isolation. First:
 Each PR must state its phase, scope, risks, commands, CI status and residual debt. Required GitHub checks are defined in the active Ruleset and summarized in [RECTIFICATION_STATUS.md](RECTIFICATION_STATUS.md). Do not self-approve or bypass review.
 
 The owner decides ACCEPTED/GO. Until all gates are met, product maturity remains engineering foundation / NO-GO for production deployment.
+
+
+## Current baseline addendum — 2027-01-02
+
+The current source/documentation baseline is main SHA `9b5f37abaca27f271d8e00cabd2d740710052e3a`; push CI run #253 completed 8/8 PASS. The weighted functional progress is provisionally 28%, not a product acceptance percentage. Current prioritized backlog and beta verdict: [CURRENT_STATUS_AND_PROGRESS.md](CURRENT_STATUS_AND_PROGRESS.md). Local validation procedure: [LOCAL_BETA_VALIDATION_PLAN.md](LOCAL_BETA_VALIDATION_PLAN.md). HP OMEN tests remain NOT RUN; beta remains NOT READY.
