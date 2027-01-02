@@ -1,7 +1,7 @@
 # ARGOS — canonical main consolidation record
 
 **Audit/update date:** 2027-01-02  
-**Canonical main SHA at audit:** `687d875b741e99b80d5cc1094752ac64a9a61a78`.
+**Canonical main SHA at audit:** `9b5f37abaca27f271d8e00cabd2d740710052e3a`.
 
 ## 1. Repository governance
 
@@ -69,3 +69,7 @@ The repository remains an engineering foundation:
 - Fuzzing, benchmarks, release packaging and signed provenance are absent.
 
 See [RECTIFICATION_STATUS.md](RECTIFICATION_STATUS.md) and [IMPLEMENTATION_CATALOG.md](IMPLEMENTATION_CATALOG.md).
+
+## Current-state reconciliation — 2027-01-02
+
+This file preserves its historical consolidation record; it is not the current status authority. PR #13 and #14 are merged; main points to `9b5f37abaca27f271d8e00cabd2d740710052e3a`; CI push #253 completed 8/8 PASS. Current status, percentage, backlog and beta verdict are in [CURRENT_STATUS_AND_PROGRESS.md](CURRENT_STATUS_AND_PROGRESS.md). Do not reinterpret historical branch/PR notes as current state.
