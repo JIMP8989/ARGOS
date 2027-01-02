@@ -297,7 +297,7 @@ This PR implements the direction-filter configuration and Linux behavior separat
 - Windows rejects explicit direction flags as UNSUPPORTED until equivalent behavior exists.
 - Unit tests cover INCOMING/OUTGOING/BOTH parsing, legacy/intermediate struct sizes, unsupported-option fallback policy and fatal non-ENOPROTOOPT errors. CMake adds the cross-platform `argos_capture_config_tests` target.
 
-**Merge and CI evidence:** PR #19 is MERGED. PR run #266 (ID 53248148362) and post-merge main run #267 (ID 53248337825) completed 8/8 PASS. The capture-config CTest passed on all runners; CTest totals are 6/6 on Windows/macOS and 7/7 on Ubuntu (including Linux-only TPACKET tests). **Evidence boundary:** source/build/unit evidence only, not physical Linux capture. CAP-001 remains NOT ACCEPTED until a Linux host/NIC run verifies packet direction and degraded-mode reporting. CAP-002 TPACKET metadata edge cases and CAP-003 lifecycle work remain open.
+**Merge and CI evidence:** PR #19 is MERGED; PR #21 is MERGED. CAP-001 PR run #266/post-merge #267 and CAP-002 PR run #270/post-merge #271 completed 8/8 PASS. CTest totals remain 6/6 on Windows/macOS and 7/7 on Ubuntu. CAP-002 now validates all packet metadata before delivery, counts malformed blocks, rate-limits warnings and returns TP_STATUS_KERNEL. **Evidence boundary:** source/build/unit evidence only, not physical Linux capture or live ring fault injection. CAP-001/002 remain NOT ACCEPTED until Linux host/NIC validation. CAP-003 lifecycle remains open.
 
 
 ## Addendum — CAP-002 TPACKET_V3 malformed-block accounting (2027-01-02)
@@ -307,3 +307,8 @@ This change validates every packet descriptor in a user-owned block before deliv
 The C ABI appends `malformed_blocks` to `argos_capture_stats`. The exact legacy struct size remains accepted; intermediate sizes are rejected; the appended counter is written only when the caller supplies the full new size. Windows reports zero for this Linux-specific counter while preserving legacy stats callers.
 
 Tests cover malformed block metadata, packet offset overflow, counter increment and return of the block to the kernel. This is synthetic metadata evidence only; physical AF_PACKET ring fault injection and NIC validation remain NOT VERIFIED.
+
+
+## Addendum — CAP-002 merge evidence (2027-01-02)
+
+PR #21 is MERGED. PR run #270 (ID 53249647480) and post-merge main run #271 (ID 53249799096) completed 8/8 PASS. Ubuntu CTest passed 7/7, including malformed-block rejection, offset overflow, counter increment and block release; Windows/macOS passed 6/6, including ABI layout assertions. Physical ring fault injection remains NOT VERIFIED.
