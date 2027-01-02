@@ -18,6 +18,7 @@ The implementation appends `uint32_t capture_flags` after all legacy fields. It 
 Implemented direction flags:
 - `ARGOS_CAPTURE_FLAG_INCOMING = 0x00000001`
 - `ARGOS_CAPTURE_FLAG_OUTGOING = 0x00000002`
+- `ARGOS_CAPTURE_FLAG_BOTH = INCOMING | OUTGOING`
 - `ARGOS_CAPTURE_FLAG_DIRECTION_MASK = INCOMING | OUTGOING`
 
 Semantics:
@@ -37,7 +38,7 @@ Do not add an ambiguous default-both mode. Direction flags are implemented; prom
 - Decide and test one rule for intermediate struct sizes; never read beyond declared size.
 - Test legacy struct, exact new struct, truncated/intermediate size and unknown bits.
 - Do not change `ARGOS_ABI_VERSION` until compatibility policy is reviewed. An optional appended field is not automatically safe unless every backend validates sizes consistently.
-- Windows must return UNSUPPORTED for explicit direction/promiscuous flags until equivalent semantics are implemented; never silently ignore them.
+- Windows returns UNSUPPORTED for explicit direction flags until equivalent semantics are implemented; unknown bits are INVALID_ARGUMENT and never silently ignored.
 - Stub backend remains UNSUPPORTED.
 
 ## 4. Linux direction filtering
