@@ -36,6 +36,7 @@ struct argos_capture {
   uint64_t kernel_packets;
   uint64_t kernel_drops;
   uint64_t queue_freezes;
+  uint64_t malformed_blocks;
   uint32_t stats_flags;
   argos_engine* engine;
   int engine_reference_held;
@@ -47,45 +48,50 @@ static void process_block(struct argos_capture* capture, uint32_t block_index) {
   uint8_t* base = (uint8_t*)capture->ring + ((size_t)block_index * capture->block_size);
   struct tpacket_block_desc* block = (struct tpacket_block_desc*)base;
   struct tpacket_hdr_v1* header = &block->hdr.bh1;
-  if ((__atomic_load_n(&header->block_status, __ATOMIC_ACQUIRE) & TP_STATUS_USER) == 0) return;
+  if ((__atomic_load_n(&header->block_status, __ATOMIC_ACQUIRE) & TP_STATUS_USER) == 0)
+    return;
 
   uint32_t offset = 0;
   uint32_t packet_count = 0;
   uint32_t block_length = 0;
-  if (argos_tpacket3_validate_block(base, capture->block_size, &offset,
-                                   &packet_count, &block_length)) {
-    for (uint32_t i = 0; i < packet_count; ++i) {
-      const struct tpacket3_hdr* packet_header = NULL;
-      uint32_t packet_offset = 0;
-      if (!argos_tpacket3_validate_packet(base, block_length, offset,
-                                          &packet_header, &packet_offset))
-        break;
-
-      const uint32_t captured_length = packet_header->tp_snaplen;
-      const uint8_t* packet_data = base + packet_offset;
-      const uint64_t timestamp_ns =
-          ((uint64_t)packet_header->tp_sec * 1000000000ULL) + packet_header->tp_nsec;
-      atomic_fetch_add_explicit(&capture->packets_delivered, 1, memory_order_relaxed);
-      atomic_fetch_add_explicit(&capture->bytes_delivered, captured_length, memory_order_relaxed);
-      if (capture->engine != NULL) {
-        argos_packet_info info;
-        memset(&info, 0, sizeof(info));
-        info.struct_size = sizeof(info);
-        (void)argos_engine_process_packet(capture->engine, packet_data, captured_length,
-                                          packet_header->tp_len, &info);
-      }
-      if (capture->callback != NULL) {
-        capture->callback(packet_data, captured_length, packet_header->tp_len,
-                          timestamp_ns, capture->user_data);
-      }
-
-      if (i + 1U >= packet_count) break;
-      const uint32_t next = packet_header->tp_next_offset;
-      if (!argos_tpacket3_validate_next(block_length, offset, next)) break;
-      offset += next;
+  if (!argos_tpacket3_validate_block(base, capture->block_size, &offset,
+                                    &packet_count, &block_length) ||
+      !argos_tpacket3_validate_all_packets(base, block_length, offset,
+                                           packet_count)) {
+    const uint64_t rejected =
+        argos_tpacket3_reject_block(base, &capture->malformed_blocks);
+    if (rejected == 1 || (rejected % 1024U) == 0) {
+      fprintf(stderr,
+              "ARGOS: rejected malformed TPACKET_V3 block (total=%llu).\n",
+              (unsigned long long)rejected);
     }
+    return;
   }
-  /* Always return a user-owned block to the kernel, including malformed ones. */
+
+  for (uint32_t i = 0; i < packet_count; ++i) {
+    const struct tpacket3_hdr* packet_header =
+        (const struct tpacket3_hdr*)(base + offset);
+    const uint32_t packet_data_offset = offset + packet_header->tp_mac;
+    const uint32_t captured_length = packet_header->tp_snaplen;
+    const uint8_t* packet_data = base + packet_data_offset;
+    const uint64_t timestamp_ns =
+        ((uint64_t)packet_header->tp_sec * 1000000000ULL) + packet_header->tp_nsec;
+    atomic_fetch_add_explicit(&capture->packets_delivered, 1, memory_order_relaxed);
+    atomic_fetch_add_explicit(&capture->bytes_delivered, captured_length, memory_order_relaxed);
+    if (capture->engine != NULL) {
+      argos_packet_info info;
+      memset(&info, 0, sizeof(info));
+      info.struct_size = sizeof(info);
+      (void)argos_engine_process_packet(capture->engine, packet_data, captured_length,
+                                        packet_header->tp_len, &info);
+    }
+    if (capture->callback != NULL) {
+      capture->callback(packet_data, captured_length, packet_header->tp_len,
+                        timestamp_ns, capture->user_data);
+    }
+    if (i + 1U < packet_count) offset += packet_header->tp_next_offset;
+  }
+
   __atomic_store_n(&header->block_status, TP_STATUS_KERNEL, __ATOMIC_RELEASE);
 }
 
@@ -150,7 +156,7 @@ static int32_t apply_capture_direction(struct argos_capture* capture,
     if (attach_direction_filter(capture->socket_fd, direction) == 0)
       return ARGOS_STATUS_OK;
     const int error_number = errno;
-    fprintf(stderr, "ARGOS: outgoing-only filter installation failed (errno=%d).\\n",
+    fprintf(stderr, "ARGOS: outgoing-only filter installation failed (errno=%d).\n",
             error_number);
     return capture_errno_status(error_number);
   }
@@ -166,21 +172,21 @@ static int32_t apply_capture_direction(struct argos_capture* capture,
         argos_capture_ignore_outgoing_result(result, error_number, ENOPROTOOPT);
     if (policy == ARGOS_CAPTURE_FILTER_APPLIED) return ARGOS_STATUS_OK;
     if (policy == ARGOS_CAPTURE_FILTER_FATAL) {
-      fprintf(stderr, "ARGOS: PACKET_IGNORE_OUTGOING failed (errno=%d).\\n",
+      fprintf(stderr, "ARGOS: PACKET_IGNORE_OUTGOING failed (errno=%d).\n",
               error_number);
       return capture_errno_status(error_number);
     }
     fprintf(stderr,
-            "ARGOS: PACKET_IGNORE_OUTGOING is unsupported; trying cBPF fallback.\\n");
+            "ARGOS: PACKET_IGNORE_OUTGOING is unsupported; trying cBPF fallback.\n");
   }
 #else
   fprintf(stderr,
-          "ARGOS: PACKET_IGNORE_OUTGOING is unavailable in build headers; trying cBPF fallback.\\n");
+          "ARGOS: PACKET_IGNORE_OUTGOING is unavailable in build headers; trying cBPF fallback.\n");
 #endif
 
   if (attach_direction_filter(capture->socket_fd,
                               ARGOS_CAPTURE_FLAG_INCOMING) == 0) {
-    fprintf(stderr, "ARGOS: incoming-only cBPF fallback installed.\\n");
+    fprintf(stderr, "ARGOS: incoming-only cBPF fallback installed.\n");
     return ARGOS_STATUS_OK;
   }
 
@@ -188,7 +194,7 @@ static int32_t apply_capture_direction(struct argos_capture* capture,
   (void)argos_capture_fallback_filter_result(-1, &capture->stats_flags);
   fprintf(stderr,
           "ARGOS: warning: outgoing packets could not be excluded (fallback errno=%d); "
-          "capture continues in degraded mode.\\n",
+          "capture continues in degraded mode.\n",
           fallback_error);
   return ARGOS_STATUS_OK;
 }
@@ -324,11 +330,13 @@ int32_t ARGOS_CALL argos_capture_start_engine(
 }
 
 int32_t ARGOS_CALL argos_capture_get_stats(argos_capture* capture, argos_capture_stats* out_stats) {
-  if (capture == NULL || out_stats == NULL ||
-      out_stats->struct_size < sizeof(argos_capture_stats))
-    return ARGOS_STATUS_INVALID_ARGUMENT;
+  if (capture == NULL || out_stats == NULL) return ARGOS_STATUS_INVALID_ARGUMENT;
   const uint32_t struct_size = out_stats->struct_size;
-  memset(out_stats, 0, sizeof(*out_stats));
+  const uint32_t legacy_size = (uint32_t)offsetof(argos_capture_stats, malformed_blocks);
+  if (struct_size < legacy_size ||
+      (struct_size > legacy_size && struct_size < sizeof(argos_capture_stats)))
+    return ARGOS_STATUS_INVALID_ARGUMENT;
+  memset(out_stats, 0, struct_size >= sizeof(*out_stats) ? sizeof(*out_stats) : legacy_size);
   out_stats->struct_size = struct_size;
   out_stats->flags = capture->stats_flags;
   out_stats->packets_delivered = atomic_load_explicit(&capture->packets_delivered, memory_order_relaxed);
@@ -350,6 +358,8 @@ int32_t ARGOS_CALL argos_capture_get_stats(argos_capture* capture, argos_capture
   out_stats->kernel_packets = capture->kernel_packets;
   out_stats->kernel_drops = capture->kernel_drops;
   out_stats->queue_freezes = capture->queue_freezes;
+  if (struct_size >= sizeof(*out_stats))
+    out_stats->malformed_blocks = __atomic_load_n(&capture->malformed_blocks, __ATOMIC_RELAXED);
   pthread_mutex_unlock(&capture->stats_lock);
   return ARGOS_STATUS_OK;
 }

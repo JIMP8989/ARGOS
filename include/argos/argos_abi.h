@@ -106,6 +106,8 @@ typedef struct argos_capture_stats {
   uint64_t kernel_packets;
   uint64_t kernel_drops;
   uint64_t queue_freezes;
+  /* Optional appended field; legacy stats struct size remains supported. */
+  uint64_t malformed_blocks;
 } argos_capture_stats;
 
 /* All offsets are relative to the beginning of the captured link-layer frame. */

@@ -4,6 +4,7 @@
 #include <tchar.h>
 #include <stdint.h>
 #include <stddef.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -234,15 +235,18 @@ int32_t ARGOS_CALL argos_capture_start_engine(
 }
 
 int32_t ARGOS_CALL argos_capture_get_stats(argos_capture* capture, argos_capture_stats* out_stats) {
-  if (capture == NULL || out_stats == NULL ||
-      out_stats->struct_size < sizeof(argos_capture_stats))
-    return ARGOS_STATUS_INVALID_ARGUMENT;
+  if (capture == NULL || out_stats == NULL) return ARGOS_STATUS_INVALID_ARGUMENT;
   const uint32_t struct_size = out_stats->struct_size;
-  ZeroMemory(out_stats, sizeof(*out_stats));
+  const uint32_t legacy_size = (uint32_t)offsetof(argos_capture_stats, malformed_blocks);
+  if (struct_size < legacy_size ||
+      (struct_size > legacy_size && struct_size < sizeof(argos_capture_stats)))
+    return ARGOS_STATUS_INVALID_ARGUMENT;
+  ZeroMemory(out_stats, struct_size >= sizeof(*out_stats) ? sizeof(*out_stats) : legacy_size);
   out_stats->struct_size = struct_size;
   out_stats->flags = ARGOS_CAPTURE_STATS_KERNEL_DROPS_UNAVAILABLE;
   out_stats->packets_delivered = (uint64_t)InterlockedCompareExchange64(&capture->packets_delivered, 0, 0);
   out_stats->bytes_delivered = (uint64_t)InterlockedCompareExchange64(&capture->bytes_delivered, 0, 0);
+  if (struct_size >= sizeof(*out_stats)) out_stats->malformed_blocks = 0;
   return ARGOS_STATUS_OK;
 }
 

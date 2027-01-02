@@ -298,3 +298,12 @@ This PR implements the direction-filter configuration and Linux behavior separat
 - Unit tests cover INCOMING/OUTGOING/BOTH parsing, legacy/intermediate struct sizes, unsupported-option fallback policy and fatal non-ENOPROTOOPT errors. CMake adds the cross-platform `argos_capture_config_tests` target.
 
 **Merge and CI evidence:** PR #19 is MERGED. PR run #266 (ID 53248148362) and post-merge main run #267 (ID 53248337825) completed 8/8 PASS. The capture-config CTest passed on all runners; CTest totals are 6/6 on Windows/macOS and 7/7 on Ubuntu (including Linux-only TPACKET tests). **Evidence boundary:** source/build/unit evidence only, not physical Linux capture. CAP-001 remains NOT ACCEPTED until a Linux host/NIC run verifies packet direction and degraded-mode reporting. CAP-002 TPACKET metadata edge cases and CAP-003 lifecycle work remain open.
+
+
+## Addendum — CAP-002 TPACKET_V3 malformed-block accounting (2027-01-02)
+
+This change validates every packet descriptor in a user-owned block before delivering any packet from that block. If block or packet metadata is malformed, the entire block is rejected, the malformed-block counter is incremented, a rate-limited warning is emitted, and TP_STATUS_KERNEL is restored before the processing path returns.
+
+The C ABI appends `malformed_blocks` to `argos_capture_stats`. The exact legacy struct size remains accepted; intermediate sizes are rejected; the appended counter is written only when the caller supplies the full new size. Windows reports zero for this Linux-specific counter while preserving legacy stats callers.
+
+Tests cover malformed block metadata, packet offset overflow, counter increment and return of the block to the kernel. This is synthetic metadata evidence only; physical AF_PACKET ring fault injection and NIC validation remain NOT VERIFIED.

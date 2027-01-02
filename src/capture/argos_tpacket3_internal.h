@@ -80,4 +80,45 @@ static inline int argos_tpacket3_validate_next(
   return 1;
 }
 
+/*
+ * Validate every packet in a block before delivering any of them. This avoids
+ * partially processing a block and then discovering malformed metadata later.
+ */
+static inline int argos_tpacket3_validate_all_packets(
+    const uint8_t* block, uint32_t block_length, uint32_t first_packet_offset,
+    uint32_t packet_count) {
+  uint32_t offset = first_packet_offset;
+  for (uint32_t i = 0; i < packet_count; ++i) {
+    const struct tpacket3_hdr* packet = NULL;
+    uint32_t packet_data_offset = 0;
+    if (!argos_tpacket3_validate_packet(block, block_length, offset,
+                                        &packet, &packet_data_offset))
+      return 0;
+    (void)packet_data_offset;
+    if (i + 1U < packet_count) {
+      const uint32_t next = packet->tp_next_offset;
+      if (!argos_tpacket3_validate_next(block_length, offset, next))
+        return 0;
+      offset += next;
+    }
+  }
+  return 1;
+}
+
+/*
+ * Reject one malformed user-owned block. Increment the counter and return the
+ * block to the kernel before the caller exits this processing path.
+ */
+static inline uint64_t argos_tpacket3_reject_block(
+    void* memory, uint64_t* malformed_blocks) {
+  if (memory == NULL) return 0;
+  uint64_t rejected = 0;
+  if (malformed_blocks != NULL)
+    rejected = __atomic_add_fetch(malformed_blocks, 1, __ATOMIC_RELAXED);
+  struct tpacket_block_desc* block = (struct tpacket_block_desc*)memory;
+  __atomic_store_n(&block->hdr.bh1.block_status, TP_STATUS_KERNEL,
+                   __ATOMIC_RELEASE);
+  return rejected;
+}
+
 #endif
