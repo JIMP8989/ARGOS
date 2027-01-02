@@ -1,6 +1,6 @@
 # ARGOS Linux capture modes design (ARG-006)
 
-**Status:** CAP-001 direction flags and Linux filtering implemented in this change; CI pending. Physical Linux capture remains NOT VERIFIED.  
+**Status:** CAP-001 direction flags and Linux filtering implemented; PR #19 CI run #265 PASS (8/8). Physical Linux capture remains NOT VERIFIED.  
 **Backend:** AF_PACKET / TPACKET_V3.  
 **Current default intent:** incoming-only, non-promiscuous.  
 **Audited source:** `src/capture/argos_capture_linux.c`.
