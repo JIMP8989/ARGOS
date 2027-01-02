@@ -75,3 +75,7 @@ Before production claims:
 - [RFC 8900 — IP Fragmentation Considered Fragile](https://www.rfc-editor.org/rfc/rfc8900)
 - [Linux PACKET_MMAP documentation](https://docs.kernel.org/networking/packet_mmap.html)
 - [Microsoft NDIS filter driver installation](https://learn.microsoft.com/windows-hardware/drivers/network/ndis-filter-driver-installation)
+
+## Current validation status — 2027-01-02
+
+CI #253 passed eight configured jobs, but no sanitizer/fuzz campaign, physical NIC stress, NDISAPI driver validation, API authorization test or release attestation is evidenced. ARGOS remains an engineering foundation, not a certified IDS/IPS or production appliance. Do not expose remote API endpoints until loopback defaults, authentication/authorization, rate limits and bounded WebSocket queues are tested. See [current status](docs/CURRENT_STATUS_AND_PROGRESS.md) and [local/beta plan](docs/LOCAL_BETA_VALIDATION_PLAN.md).
