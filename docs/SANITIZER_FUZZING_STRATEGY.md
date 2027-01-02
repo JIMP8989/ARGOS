@@ -55,3 +55,11 @@ Fuzz smoke is initially non-blocking and is not a required Ruleset check. A clea
 - NOT VERIFIED: no physical HP OMEN sanitizer/soak result has been supplied.
 
 The main eight-job CI remains unchanged. These workflows add visible, non-required validation without altering the Ruleset.
+
+## Verified CI evidence — PR #23
+
+- Main CI PR run #274 (ID 53250783380): 8/8 PASS.
+- Post-merge main CI run #275 (ID 53251002281): 8/8 PASS on `80c023ab1a9a7c9cb31d0b2c9740ed5d7a99cf49`.
+- ASan+UBSan job and TSan job (run 53250783441): both PASS, each CTest 7/7; reviewed logs contain no sanitizer diagnostics.
+- Fuzz smoke (run 53250783473): HTTP/1, DNS and TLS ClientHello each reached `#1000 DONE`, without crash.
+- Status: CI PASS; HP OMEN L6 NOT RUN; sustained fuzz campaign NOT DONE.

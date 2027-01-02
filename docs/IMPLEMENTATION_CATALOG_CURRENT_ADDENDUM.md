@@ -1,8 +1,8 @@
 # ARGOS — implementation catalog current addendum
 
 **Snapshot:** 2027-01-02 UTC  
-**main SHA:** `2764c81d2503c924750b7007c904cf7f410b42ef`  
-**Post-merge CI:** [run #271](https://github.com/JIMP8989/ARGOS/actions/runs/53249799096) — SUCCESS, 8/8 required jobs.
+**main SHA:** `80c023ab1a9a7c9cb31d0b2c9740ed5d7a99cf49`  
+**Post-merge CI:** [run #275](https://github.com/JIMP8989/ARGOS/actions/runs/53251002281) — SUCCESS, 8/8 required jobs.
 
 This addendum supersedes the older Linux-capture status and evidence snapshot in [IMPLEMENTATION_CATALOG.md](IMPLEMENTATION_CATALOG.md). The original catalog remains preserved as a historical audit artifact; use this addendum for current capture status.
 
@@ -30,3 +30,16 @@ This addendum supersedes the older Linux-capture status and evidence snapshot in
 - CAP-003 lifecycle, CAP-004 drop counters, TCP reassembly, Flow Manager, API/WS and live Studio remain pending.
 - Windows CI uses the stub; it is not NDISAPI verification.
 - Product remains NO-GO / NOT ACCEPTED; beta NOT READY.
+
+## ARG-018 — sanitizers and fuzz smoke
+
+| Capability | Evidence | State |
+|---|---|---|
+| ASan | Run 53250783441, CTest 7/7 | PASS on GitHub Ubuntu runner |
+| UBSan | Run 53250783441, CTest 7/7 | PASS on GitHub Ubuntu runner |
+| TSan | Run 53250783441, CTest 7/7 | PASS on GitHub Ubuntu runner |
+| HTTP/1 fuzz | Run 53250783473, 1,000 iterations | PASS smoke |
+| DNS fuzz | Run 53250783473, 1,000 iterations | PASS smoke |
+| TLS ClientHello fuzz | Run 53250783473, 1,000 iterations | PASS smoke |
+
+The workflows are non-blocking and are not required Ruleset checks. These results do not establish HP OMEN L6, sustained fuzzing, corpus retention, or benchmark acceptance.

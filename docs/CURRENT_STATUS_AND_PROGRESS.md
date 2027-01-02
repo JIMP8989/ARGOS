@@ -1,6 +1,6 @@
 # ARGOS — estado vigente, avance ponderado y veredicto beta
 
-**Corte:** 2027-01-02 UTC. **main:** `2764c81d2503c924750b7007c904cf7f410b42ef`. **CI post-merge:** [run #271](https://github.com/JIMP8989/ARGOS/actions/runs/53249799096), completed/success, 8/8 jobs sobre ese SHA. PR #19 CAP-001 y PR #21 CAP-002 integrados; source/CI implementados, captura física/ring fault injection NOT VERIFIED.
+**Corte:** 2027-01-02 UTC. **main:** `80c023ab1a9a7c9cb31d0b2c9740ed5d7a99cf49`. **CI post-merge:** [run #275](https://github.com/JIMP8989/ARGOS/actions/runs/53251002281), completed/success, 8/8 jobs sobre ese SHA. PR #19 CAP-001 y PR #21 CAP-002 integrados; source/CI implementados, captura física/ring fault injection NOT VERIFIED.
 
 > **FUNDACIÓN DE INGENIERÍA PARCIALMENTE VERIFICADA. PRODUCTO INTEGRAL: NO-GO. BETA: NOT READY / NOT ACCEPTED.**
 
@@ -131,3 +131,25 @@ Beta pública: además soporte publicado, instalador, SBOM, firma/provenance, pr
 - [Plan local/beta](LOCAL_BETA_VALIDATION_PLAN.md)
 
 **Cierre:** 28% avance funcional ponderado; CI 8/8 PASS; pruebas locales/hardware NOT RUN; beta NOT READY; producto NO-GO / NOT ACCEPTED.
+
+
+## ARG-018 — sanitizer and fuzz smoke evidence (2027-01-02)
+
+- PR #23 is MERGED; required CI PR run #274 (ID 53250783380) completed 8/8 PASS.
+- Post-merge main CI run #275 (ID 53251002281) completed 8/8 PASS on main SHA `80c023ab1a9a7c9cb31d0b2c9740ed5d7a99cf49`.
+- Native Ubuntu ASan+UBSan run (ID 53250783441): PASS; CTest 7/7, no sanitizer report in reviewed logs.
+- Native Ubuntu TSan in the same run (ID 53250783441): PASS; CTest 7/7, no TSan report in reviewed logs.
+- Rust parser fuzz smoke run (ID 53250783473): HTTP/1, DNS and TLS ClientHello each reached `#1000 DONE`, with no crash.
+- These workflows remain non-blocking and are not Ruleset-required. HP OMEN sanitizer/soak L6 remains NOT RUN. Sustained fuzzing, corpus retention, crash triage and regression corpus remain pending.
+
+| Official metric | Updated state |
+|---|---|
+| Weighted progress | 28% provisional — unchanged |
+| L0-L7 PASS | 0/8 — NOT RUN locally |
+| Reproduced DEF | 0 |
+| Investigation risks | 4+ per v2 baseline; exact recount pending |
+| Isolated modules | 4 per v2 baseline |
+| Negative tests | ~20% baseline estimate; no coverage report yet |
+| Sanitizers CI | 3/3 instrumentation PASS (ASan, UBSan, TSan); local soak NOT RUN |
+| Fuzzing CI | 3/3 parser smoke PASS, 1,000 iterations each; sustained campaign NOT DONE |
+| Benchmarks | 0 |

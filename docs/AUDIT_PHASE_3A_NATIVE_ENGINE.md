@@ -312,3 +312,8 @@ Tests cover malformed block metadata, packet offset overflow, counter increment 
 ## Addendum — CAP-002 merge evidence (2027-01-02)
 
 PR #21 is MERGED. PR run #270 (ID 53249647480) and post-merge main run #271 (ID 53249799096) completed 8/8 PASS. Ubuntu CTest passed 7/7, including malformed-block rejection, offset overflow, counter increment and block release; Windows/macOS passed 6/6, including ABI layout assertions. Physical ring fault injection remains NOT VERIFIED.
+
+
+## Addendum — ARG-018 sanitizer and fuzz CI (2027-01-02)
+
+PR #23 is MERGED. Required CI PR run #274 (ID 53250783380) and post-merge main run #275 (ID 53251002281) completed 8/8 PASS. ASan+UBSan and TSan jobs in run 53250783441 both passed 7/7 CTest without sanitizer reports in reviewed logs. Fuzz run 53250783473 completed 1,000 iterations each for HTTP/1, DNS and TLS ClientHello with no crash. These workflows are non-blocking; local HP OMEN L6 and sustained fuzzing remain NOT RUN.
