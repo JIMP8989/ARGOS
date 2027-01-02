@@ -6,9 +6,9 @@
 
 ## 1. Qué está realmente verificado
 
-- PR #13, #14, #15, #16 y #17 integrados en main.
-- PR #17 documental: run #259 completó 8/8 PASS; merge commit `41ed233b2b8c60cb9523c0e94288e6c28d906495`.
-- CI post-merge #258: ocho jobs PASS sobre `41ed233b2b8c60cb9523c0e94288e6c28d906495`.
+- PR #13–#19 integrados en main.
+- PR #17 y #18 documentales: ambos fusionados; PR #18 cerró la reconciliación de SHA/CI previa a CAP-001.
+- CI post-merge #267: ocho jobs PASS sobre `ec2e90b5add3fc5b2f930657bfe818f800a92bfd`.
 - PR #16 fue fusionado; run #256 completó 8/8 PASS. Añadió validadores sintéticos TPACKET_V3 y un flag de diagnóstico para el filtro saliente.
 - PR #19 implementa INCOMING/OUTGOING/BOTH y política ENOPROTOOPT con fallback cBPF; otros errores del option syscall fallan setup. CAP-001 está implementado en source/CI, pero NOT ACCEPTED hasta prueba física Linux/NIC.
 - CAP-002 TPACKET_V3 sigue parcial: PR #16 añade validadores y tests sintéticos, pero faltan contador/log de bloques malformados y fault injection de la ruta completa.
