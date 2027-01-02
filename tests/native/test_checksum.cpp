@@ -44,6 +44,22 @@ void test_ipv4_header() {
           argos::checksum::ValidationState::Unverifiable);
 }
 
+
+void test_ipv4_header_with_options() {
+    std::array<std::uint8_t, 24> header{};
+    header[0] = 0x46; // IPv4, IHL=6 (24-byte header including options).
+    put16(header.data() + 2, 24);
+    header[8] = 64;
+    header[9] = 17;
+    header[12] = 192; header[13] = 0; header[14] = 2; header[15] = 1;
+    header[16] = 198; header[17] = 51; header[18] = 100; header[19] = 2;
+    header[20] = 1; header[21] = 1; header[22] = 1; header[23] = 1; // NOP options.
+    const auto expected = argos::checksum::internet_checksum(header);
+    put16(header.data() + 10, expected);
+    CHECK(argos::checksum::validate_ipv4_header(header).state ==
+          argos::checksum::ValidationState::Valid);
+}
+
 void test_tcp_ipv4() {
     std::array<std::uint8_t, 12> pseudo{};
     pseudo[0] = 192; pseudo[2] = 2; pseudo[3] = 1;
@@ -104,6 +120,7 @@ void test_udp_absence_rules() {
 int main() {
     test_rfc1071_vector();
     test_ipv4_header();
+    test_ipv4_header_with_options();
     test_tcp_ipv4();
     test_udp_absence_rules();
     return 0;
