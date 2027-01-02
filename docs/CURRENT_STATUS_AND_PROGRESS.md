@@ -1,6 +1,6 @@
 # ARGOS — estado vigente, avance ponderado y veredicto beta
 
-**Corte:** 2027-01-02 UTC. **main:** `ec2e90b5add3fc5b2f930657bfe818f800a92bfd`. **CI post-merge:** [run #267](https://github.com/JIMP8989/ARGOS/actions/runs/53248337825), completed/success, 8/8 jobs sobre ese SHA. PR #19 está integrado; dirección de captura implementada en código/CI, captura física NOT VERIFIED. La auditoría fuente inicial corresponde a `46ee3329dbaddca42f82856953c2afed36640238`.
+**Corte:** 2027-01-02 UTC. **main:** `2764c81d2503c924750b7007c904cf7f410b42ef`. **CI post-merge:** [run #271](https://github.com/JIMP8989/ARGOS/actions/runs/53249799096), completed/success, 8/8 jobs sobre ese SHA. PR #19 CAP-001 y PR #21 CAP-002 integrados; source/CI implementados, captura física/ring fault injection NOT VERIFIED.
 
 > **FUNDACIÓN DE INGENIERÍA PARCIALMENTE VERIFICADA. PRODUCTO INTEGRAL: NO-GO. BETA: NOT READY / NOT ACCEPTED.**
 
@@ -11,7 +11,7 @@
 - CI post-merge #267: ocho jobs PASS sobre `ec2e90b5add3fc5b2f930657bfe818f800a92bfd`.
 - PR #16 fue fusionado; run #256 completó 8/8 PASS. Añadió validadores sintéticos TPACKET_V3 y un flag de diagnóstico para el filtro saliente.
 - PR #19 implementa INCOMING/OUTGOING/BOTH y política ENOPROTOOPT con fallback cBPF; otros errores del option syscall fallan setup. CAP-001 está implementado en source/CI, pero NOT ACCEPTED hasta prueba física Linux/NIC.
-- CAP-002 TPACKET_V3 sigue parcial: PR #16 añade validadores y tests sintéticos, pero faltan contador/log de bloques malformados y fault injection de la ruta completa.
+- CAP-002 TPACKET_V3: validación completa de metadatos antes de entregar paquetes; contador/log rate-limited y devolución del bloque implementados. Falta fault injection sobre ring real y validación física Linux.
 - Native Ubuntu/Windows build + CTest; Windows usa backend stub, no NDISAPI.
 - Rust tests, .NET build/contract test, Bash/PowerShell orchestrators, Studio dependency install/typecheck/build.
 - CMake contiene seis ejecutables CTest comunes y `argos_tpacket3_tests` adicional solo en Linux (7 en Linux, 6 en Windows/macOS).
@@ -67,7 +67,7 @@ No existe un backlog de producto formal con ponderaciones aprobadas. Se fija un 
 3. No existe TCP stream reassembly ni Flow Manager.
 4. HTTP/DNS/TLS reciben payloads de paquetes individuales; segmentos partidos no se reconstruyen.
 5. PR #19 implementa INCOMING/OUTGOING/BOTH; ENOPROTOOPT activa fallback cBPF y, si falla, estado degradado observable. Otros errores del option syscall fallan setup.
-6. PR #16 añadió validadores TPACKET_V3 y tests sintéticos; siguen pendientes contador/log de bloques malformados, fault injection de ruta completa, rollback de syscalls y stress de shutdown.
+6. PR #21 valida todos los paquetes del bloque antes de entregar, incrementa malformed_blocks y devuelve TP_STATUS_KERNEL en rechazo; siguen pendientes fault injection de ring real, rollback de syscalls y stress de shutdown.
 7. Windows NDISAPI no se compila en CI actual; el job Windows usa stub.
 8. .NET no tiene API/session host; Studio importa mock fixtures y solo consulta /health.
 9. No hay persistencia/exportación productiva, fuzz harness, benchmark suite ni release firmado.
@@ -80,7 +80,7 @@ Estos puntos separan brechas arquitectónicas verificadas por inspección de rie
 |---|---|---|---|
 | QA-001 | P0 | Baseline local HP OMEN | Inventario, SHA, logs por paso |
 | CAP-001 | P0 | Dirección de captura y exclusión outgoing | Modos INCOMING/OUTGOING/BOTH, fallback, estado observable y prueba física |
-| CAP-002 | P0 | Validación TPACKET_V3 | Offsets/longitudes, overflow, contador/log malformados y fault injection |
+| CAP-002 | P0 | Validación TPACKET_V3 | Source/CI implementado; fault injection de ring real y aceptación física pendientes |
 | CAP-003 | P0 | Lifecycle/stop/join/destroy | Stress concurrente + sanitizer |
 | CAP-004 | P0 | Drop counters | Kernel/ring/callback/decoder separados |
 | IP-001 | P0 | Decoder→IP adapter | IPv4/IPv6 fragment E2E |
@@ -121,10 +121,11 @@ Beta privada: pipeline captura→decoder→IP→TCP→L7→eventos→API→Studi
 Beta pública: además soporte publicado, instalador, SBOM, firma/provenance, privacidad/retención, uninstall/rollback y soporte.
 
 ## 8. Evidencia y documentos
-- [main commit](https://github.com/JIMP8989/ARGOS/commit/ec2e90b5add3fc5b2f930657bfe818f800a92bfd)
-- [CI post-merge #267](https://github.com/JIMP8989/ARGOS/actions/runs/53248337825)
-- [PR #16 / CI #256](https://github.com/JIMP8989/ARGOS/pull/16) — MERGED; TPACKET tests synthetic
+- [main commit](https://github.com/JIMP8989/ARGOS/commit/2764c81d2503c924750b7007c904cf7f410b42ef)
+- [CI post-merge #271](https://github.com/JIMP8989/ARGOS/actions/runs/53249799096)
 - [PR #19 CAP-001 / CI #266](https://github.com/JIMP8989/ARGOS/pull/19) — MERGED; physical capture NOT VERIFIED
+- [PR #21 CAP-002 / CI #270](https://github.com/JIMP8989/ARGOS/pull/21) — MERGED; physical ring fault injection NOT VERIFIED
+- [Implementation current addendum](IMPLEMENTATION_CATALOG_CURRENT_ADDENDUM.md)
 - [PR #13](https://github.com/JIMP8989/ARGOS/pull/13), [PR #14](https://github.com/JIMP8989/ARGOS/pull/14)
 - [Ruleset Protect main](https://github.com/JIMP8989/ARGOS/rules/31068232)
 - [Plan local/beta](LOCAL_BETA_VALIDATION_PLAN.md)
