@@ -1,24 +1,24 @@
 # ARGOS Linux capture modes design (ARG-006)
 
-**Status:** design proposal; not implemented.  
+**Status:** CAP-001 direction flags and Linux filtering implemented; PR #19 CI run #265 PASS (8/8). Physical Linux capture remains NOT VERIFIED.  
 **Backend:** AF_PACKET / TPACKET_V3.  
 **Current default intent:** incoming-only, non-promiscuous.  
 **Audited source:** `src/capture/argos_capture_linux.c`.
 
 ## 1. Current behavior and source risk
 
-The Linux backend opens an AF_PACKET/SOCK_RAW socket, configures TPACKET_V3 and an RX ring, binds the interface and attempts `PACKET_IGNORE_OUTGOING=1` under a compile-time guard. The return value is ignored. Therefore outgoing exclusion is an intent, not a guaranteed behavior on every kernel/header combination.
+The Linux backend opens an AF_PACKET/SOCK_RAW socket, configures TPACKET_V3 and an RX ring, then applies the requested direction filter before starting the worker. `PACKET_IGNORE_OUTGOING` is checked; `ENOPROTOOPT` triggers a warning and a classic BPF fallback. If both incoming filters are unavailable, capture continues non-fatally and reports `ARGOS_CAPTURE_STATS_OUTGOING_NOT_EXCLUDED`. Other errors from `PACKET_IGNORE_OUTGOING` fail setup.
 
-The current public `argos_capture_config` has block size/count, frame size and retire timeout only. It has no direction or promiscuous flag. The backend does not explicitly enable promiscuous mode.
+`argos_capture_config` now appends an optional `capture_flags` field. Legacy five-field callers retain the incoming-only default. Windows returns UNSUPPORTED for explicit direction flags until equivalent filtering is implemented; the stub remains UNSUPPORTED. Promiscuous mode remains outside this change.
 
-## 2. Proposed public configuration
+## 2. Public direction configuration
 
-If approved for implementation, add a final `uint32_t capture_flags` field to `argos_capture_config`, preserving prior field order. Read it only when `struct_size` reaches the end of the field.
+The implementation appends `uint32_t capture_flags` after all legacy fields. It reads the field only when `struct_size` reaches the full appended field; the exact legacy size remains accepted, while intermediate sizes are rejected.
 
-Proposed flags:
+Implemented direction flags:
 - `ARGOS_CAPTURE_FLAG_INCOMING = 0x00000001`
 - `ARGOS_CAPTURE_FLAG_OUTGOING = 0x00000002`
-- `ARGOS_CAPTURE_FLAG_PROMISCUOUS = 0x00000004`
+- `ARGOS_CAPTURE_FLAG_BOTH = INCOMING | OUTGOING`
 - `ARGOS_CAPTURE_FLAG_DIRECTION_MASK = INCOMING | OUTGOING`
 
 Semantics:
@@ -26,10 +26,9 @@ Semantics:
 - INCOMING: incoming only;
 - OUTGOING: outgoing only;
 - INCOMING|OUTGOING: both directions;
-- PROMISCUOUS: combine with selected direction;
 - unknown bits: INVALID_ARGUMENT.
 
-Do not add an ambiguous "default both" mode. This is a proposal; the current ABI does not contain these flags.
+Do not add an ambiguous default-both mode. Direction flags are implemented; promiscuous mode remains a separate future capability and is not accepted by this ABI change.
 
 ## 3. ABI compatibility
 
@@ -39,24 +38,22 @@ Do not add an ambiguous "default both" mode. This is a proposal; the current ABI
 - Decide and test one rule for intermediate struct sizes; never read beyond declared size.
 - Test legacy struct, exact new struct, truncated/intermediate size and unknown bits.
 - Do not change `ARGOS_ABI_VERSION` until compatibility policy is reviewed. An optional appended field is not automatically safe unless every backend validates sizes consistently.
-- Windows must return UNSUPPORTED for explicit direction/promiscuous flags until equivalent semantics are implemented; never silently ignore them.
+- Windows returns UNSUPPORTED for explicit direction flags until equivalent semantics are implemented; unknown bits are INVALID_ARGUMENT and never silently ignored.
 - Stub backend remains UNSUPPORTED.
 
 ## 4. Linux direction filtering
 
 Use packet-type metadata, not MAC-address heuristics:
-- incoming-only: prefer kernel PACKET_IGNORE_OUTGOING when supported, but check setsockopt result. If unavailable, attach a classic socket BPF filter using `SKF_AD_PKTTYPE` and reject PACKET_OUTGOING.
-- outgoing-only: socket filter accepts only PACKET_OUTGOING.
-- both: do not set ignore-outgoing and do not attach a direction filter.
-- if required filter cannot be installed, fail capture setup explicitly; do not claim the requested direction.
+- incoming-only (default): prefer kernel `PACKET_IGNORE_OUTGOING`; on `ENOPROTOOPT`, log a warning and try cBPF using `SKF_AD_PKTTYPE`. If both mechanisms fail, continue non-fatally and expose `ARGOS_CAPTURE_STATS_OUTGOING_NOT_EXCLUDED`. Any other error from `PACKET_IGNORE_OUTGOING` fails setup.
+- outgoing-only: attach cBPF accepting only `PACKET_OUTGOING`; failure is fatal because the requested direction cannot be guaranteed.
+- both: do not install a direction filter.
+- The filter uses packet-type metadata, never MAC-address heuristics.
 
 Do not infer direction from source/destination MAC: bridges, VLANs, virtual NICs and locally administered addresses make this unreliable.
 
 ## 5. Promiscuous mode
 
-Use per-socket `packet_mreq` with `PACKET_ADD_MEMBERSHIP` and `PACKET_MR_PROMISC`. Avoid changing global interface flags. Keep membership associated with socket lifetime; socket close releases it. Return PERMISSION_DENIED for privilege failure and preserve errno for diagnostics.
-
-Promiscuous capture is opt-in and must not be enabled by default.
+Promiscuous capture is NOT IMPLEMENTED by this change. If added later, use per-socket `packet_mreq` with `PACKET_ADD_MEMBERSHIP` and `PACKET_MR_PROMISC`; do not change global interface flags. It must remain opt-in.
 
 ## 6. Setup and rollback sequence
 
@@ -65,7 +62,7 @@ Promiscuous capture is opt-in and must not be enabled by default.
 3. Create socket and configure PACKET_VERSION/RX_RING.
 4. Bind socket.
 5. Apply direction filter and verify syscall result.
-6. Apply promiscuous membership if requested.
+6. Promiscuous membership is not part of this implementation; do not alter interface flags.
 7. mmap ring.
 8. Initialize synchronization and worker.
 9. Publish output capture handle only after all steps succeed.
@@ -76,15 +73,15 @@ Do not start worker before filters and memberships are installed.
 
 ## 7. Unit and integration tests
 
-Pure configuration tests (no raw socket privilege):
+Pure configuration and policy tests (no raw socket privilege):
 - flags 0;
-- each direction individually;
-- both directions;
-- each valid promiscuous combination;
+- INCOMING, OUTGOING and BOTH;
 - unknown bit;
 - legacy struct size;
 - exact new size;
-- truncated/intermediate size.
+- truncated/intermediate size;
+- `ENOPROTOOPT` is non-fatal and selects fallback/degraded behavior;
+- non-`ENOPROTOOPT` syscall failures are fatal.
 
 Linux integration tests in an isolated namespace/lab:
 - inbound host-directed packet;
@@ -104,4 +101,4 @@ Reference: [Linux kernel Packet MMAP documentation](https://docs.kernel.org/netw
 
 ## Current validation boundary — 2027-01-02
 
-CI #253 proves build/test on a GitHub Ubuntu runner, not physical NIC capture or validation of each capture mode. Keep reliability/performance claims NOT VERIFIED until kernel, NIC, driver, permissions, workload, drops and stop behavior are measured. See [local/beta plan](LOCAL_BETA_VALIDATION_PLAN.md).
+CI validates configuration/policy helpers and compilation on GitHub runners, not physical NIC capture or runtime packet-direction filtering. Keep reliability/performance claims NOT VERIFIED until kernel, NIC, driver, permissions, workload, drops and stop behavior are measured. See [local/beta plan](LOCAL_BETA_VALIDATION_PLAN.md).

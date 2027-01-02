@@ -161,6 +161,11 @@ if(ARGOS_BUILD_TESTS)
   add_test(NAME argos_icmp_tests COMMAND argos_icmp_tests)
   argos_enable_sanitizers(argos_icmp_tests)
 
+  add_executable(argos_capture_config_tests tests/native/test_capture_config.cpp)
+  target_include_directories(argos_capture_config_tests PRIVATE include src/capture)
+  add_test(NAME argos_capture_config_tests COMMAND argos_capture_config_tests)
+  argos_enable_sanitizers(argos_capture_config_tests)
+
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_executable(argos_tpacket3_tests tests/native/test_tpacket3.cpp)
     target_include_directories(argos_tpacket3_tests PRIVATE src/capture)

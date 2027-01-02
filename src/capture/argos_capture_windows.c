@@ -9,6 +9,7 @@
 
 #include <Common.h>
 #include "argos/argos_abi.h"
+#include "argos_capture_direction_internal.h"
 #include "argos_engine_internal.h"
 
 /* Import only the SDK's documented C exports; do not depend on its C++ class ABI. */
@@ -156,8 +157,10 @@ static int32_t start_capture(
   if (interface_name == NULL || interface_name[0] == '\0' ||
       (engine == NULL && callback == NULL))
     return ARGOS_STATUS_INVALID_ARGUMENT;
-  if (config != NULL && config->struct_size < sizeof(argos_capture_config))
+  uint32_t capture_flags = 0;
+  if (!argos_capture_config_read_flags(config, &capture_flags))
     return ARGOS_STATUS_INVALID_ARGUMENT;
+  if (capture_flags != 0) return ARGOS_STATUS_UNSUPPORTED;
 
   struct argos_capture* capture = (struct argos_capture*)calloc(1, sizeof(*capture));
   if (capture == NULL) return ARGOS_STATUS_INTERNAL_ERROR;
