@@ -1,45 +1,45 @@
 # ARGOS v2
 
-**Advanced Reassembly Guardian Of Streams** — a cross-language network inspection engine.
+**Advanced Reassembly Guardian Of Streams** es un motor de inspección de paquetes y protocolos, desarrollado con C, C++, Rust, .NET y TypeScript.
 
-> **Engineering maturity:** active development foundation. Linux AF_PACKET/TPACKET_V3 capture, bounded L2–L4 decoding, packet-level Rust protocol parsers and a .NET P/Invoke CLI exist. The integrated IP-fragment pipeline, TCP stream reassembly, Flow Manager, production control-plane API, live Studio telemetry, Windows driver validation, release packaging and performance acceptance are not complete.
+> **Madurez:** base de ingeniería en desarrollo. Existen captura Linux AF_PACKET/TPACKET_V3, decodificación acotada L2–L4, analizadores Rust de payloads y una CLI .NET con P/Invoke. La integración de reensamblado IP, TCP, Flow Manager, API de producción, telemetría Studio en vivo, validación del driver Windows, empaquetado y aceptación de rendimiento siguen incompletos.
 
-## Capability snapshot
+## Resumen de capacidades
 
-| Subsystem | Current implementation | Acceptance boundary |
+| Subsistema | Implementación observada | Límite de aceptación |
 |---|---|---|
-| Linux capture | C11 AF_PACKET/TPACKET_V3, INCOMING/OUTGOING/BOTH, PACKET_IGNORE_OUTGOING + cBPF fallback, malformed-block accounting | CAP-001/002 source and CI implemented; physical Linux NIC/ring fault injection and shutdown stress NOT VERIFIED |
-| Windows capture | Optional C11 NDISAPI adapter | Requires external SDK/import library and separately installed WinpkFilter driver; not validated on a supported Windows host |
-| macOS capture | Unsupported stub | Build/orchestration platform only |
-| Decoder | C++20 Ethernet II, up to two VLAN tags, IPv4, bounded IPv6 extension chain, TCP/UDP metadata | No IP or TCP reassembly in the engine path |
-| IP reassembly | Bounded IPv4/IPv6 fragment-payload module | Compiled and unit-test source exists; isolated from decoder/capture pipeline |
-| TCP reassembly / Flow Manager | Design documents only | Not implemented |
-| Protocols | Rust static library: bounded HTTP/1 request headers, first DNS question, TLS ClientHello SNI | Packet/payload-level only; no reconstructed streams, full DNS RR, TLS decryption or HTTP body parser |
-| ABI | Versioned C ABI, opaque handles, size-tagged structs | Public ABI v2; managed layout smoke test exists |
-| Control plane | .NET 8 P/Invoke CLI: self-test, doctor, interfaces, capture and counters | No REST, WebSocket, persistent sessions or Windows Service |
-| Studio | React 18 / TypeScript visual shell | Demo fixtures drive the dashboard; API helper only probes a configurable `/health` endpoint |
-| CI | GitHub Actions, eight required contexts | Run #246 is 8/8 success for its SHA; not hardware or product acceptance |
+| Captura Linux | C11 AF_PACKET/TPACKET_V3; INCOMING/OUTGOING/BOTH; PACKET_IGNORE_OUTGOING con fallback cBPF; contabilidad de bloques malformados | Código y CI implementados; NIC física, fault injection del ring y estrés de apagado NOT VERIFIED |
+| Captura Windows | Adaptador C11 NDISAPI opcional | Requiere SDK/biblioteca externa y driver WinpkFilter instalado por separado; no validado en el OMEN |
+| Captura macOS | Stub no compatible | Solo compilación/orquestación |
+| Decodificador | C++20 Ethernet II, hasta dos VLAN, IPv4, cadena IPv6 acotada y metadatos TCP/UDP | Sin reensamblado IP/TCP en la ruta principal |
+| Reensamblado IP | Módulo acotado de payload de fragmentos IPv4/IPv6 | Compila y tiene pruebas fuente; aislado del pipeline |
+| Reensamblado TCP / Flow Manager | Diseño documental | NO IMPLEMENTADO |
+| Protocolos | Biblioteca Rust: cabeceras de petición HTTP/1 acotadas, primera pregunta DNS y SNI de TLS ClientHello | Procesamiento de payload por paquete; sin streams reconstruidos, DNS RR completo, descifrado TLS ni parser de cuerpos |
+| ABI | ABI C versionada, handles opacos y estructuras con tamaño | ABI pública v2; prueba de layout administrado |
+| Control plane | CLI .NET 8 P/Invoke: self-test, doctor, interfaces, captura y contadores | Sin REST, WebSocket, sesiones persistentes ni Windows Service |
+| Studio | Interfaz React 18 / TypeScript | Dashboard usa fixtures de demostración; API solo consulta `/health` |
+| CI | GitHub Actions, ocho contextos requeridos | Run #277 sobre main actual: 8/8 PASS; no acredita hardware ni aceptación del producto |
 
-## Architecture
+## Arquitectura
 
 ```text
-NIC / packet socket / optional NDISAPI
-  -> C11 capture adapter
-  -> C++20 bounded packet decoder
-  -> [planned] IP reassembly adapter
-  -> [planned] TCP Flow Manager + stream reassembly
-  -> Rust protocol registry over internal C ABI
-  -> versioned public C ABI
-  -> .NET control plane (planned API/session host)
-  -> REST + bounded WebSocket events (planned)
-  -> ARGOS Studio (currently demo mode)
+NIC / socket de paquetes / NDISAPI opcional
+  -> adaptador de captura C11
+  -> decodificador C++20 acotado
+  -> [planificado] adaptador de reensamblado IP
+  -> [planificado] Flow Manager TCP + reensamblado de streams
+  -> registro de protocolos Rust mediante FFI interno
+  -> ABI C pública versionada
+  -> CLI .NET (API/sesiones aún planificadas)
+  -> REST + eventos WebSocket acotados (planificados)
+  -> ARGOS Studio (modo DEMO actual)
 ```
 
-The public C ABI is the only supported cross-language boundary for external consumers. The private Rust FFI is a separate internal contract. C++ STL types, Rust allocations/references, .NET objects and TypeScript objects must never cross the public ABI.
+La ABI C pública es la única frontera soportada para consumidores externos. La FFI privada de Rust es un contrato interno independiente. No cruzar la ABI pública con tipos STL, asignaciones/referencias Rust, objetos .NET ni objetos TypeScript.
 
-## Build and verify
+## Compilar y verificar
 
-Prerequisites: CMake 3.21+, C11/C++20 compiler, Cargo/Rust toolchain compatible with the lockfile, .NET 8 SDK, and Node/npm for Studio. Linux live capture additionally requires AF_PACKET support and suitable privileges (normally root or `CAP_NET_RAW`).
+Requisitos: CMake 3.21+, compilador C11/C++20, Rust/Cargo compatible con el lockfile, .NET 8 SDK y Node/npm para Studio. La captura Linux requiere AF_PACKET y privilegios adecuados (normalmente root o `CAP_NET_RAW`).
 
 ```sh
 cmake -S . -B build -DARGOS_BUILD_TESTS=ON
@@ -58,7 +58,7 @@ npm run typecheck
 npm run build
 ```
 
-Control-plane CLI:
+CLI:
 
 ```sh
 dotnet run --project dotnet/Argos.Control -- self-test
@@ -68,13 +68,13 @@ dotnet run --project dotnet/Argos.Control -- capture --interface eth0 --seconds 
 dotnet run --project dotnet/Argos.Control -- capture --interface eth0 --json
 ```
 
-Capture runs until Ctrl+C when `--seconds` is omitted. JSON mode emits periodic counter snapshots. The CLI does not expose packet payloads or retain them.
+Si se omite `--seconds`, la captura continúa hasta Ctrl+C. El modo JSON emite snapshots periódicos de contadores. La CLI no expone ni conserva payloads.
 
-Convenience orchestrators: PowerShell 7+ via `pwsh ./argos.ps1 <command>`; Bash via `./argos.sh <command>`. Supported commands are defined by each script's help output; the scripts are the canonical orchestration entry points.
+Orquestadores: PowerShell 7+ mediante `pwsh ./argos.ps1 <comando>`; Bash mediante `./argos.sh <comando>`. La ayuda de cada script es la fuente canónica de sus subcomandos.
 
-## Optional Windows NDISAPI build
+## Compilación opcional NDISAPI en Windows
 
-Only after obtaining and reviewing the NDISAPI SDK/library and separately installing a compatible WinpkFilter driver with administrator approval:
+Solo después de obtener y revisar el SDK/biblioteca NDISAPI y de instalar por separado un driver WinpkFilter compatible con aprobación administrativa:
 
 ```powershell
 $env:ARGOS_WITH_NDISAPI = "1"
@@ -83,30 +83,36 @@ $env:ARGOS_NDISAPI_LIBRARY = "C:\path\to\ndisapi.lib"
 pwsh ./argos.ps1 build
 ```
 
-This is an integration candidate, not a validated Windows capture product. Review driver licensing, signing, OS compatibility, installation and removal requirements before distribution. See [Microsoft NDIS filter driver installation](https://learn.microsoft.com/windows-hardware/drivers/network/ndis-filter-driver-installation).
+Esto es un candidato de integración, no un producto de captura Windows validado. Revisar licencia, firma, compatibilidad del SO, instalación y desinstalación del driver antes de distribuirlo. [Documentación Microsoft NDIS](https://learn.microsoft.com/windows-hardware/drivers/network/ndis-filter-driver-installation).
 
 ## Studio
 
-`argos-studio/` contains a React 18 + TypeScript + Vite application. Run `npm ci && npm run dev` in that directory. The current dashboard uses deterministic demo fixtures from `src/lib/mock.ts`; `src/lib/api.ts` only checks a configurable `/health` endpoint. A successful health probe does not connect the dashboard to live capture telemetry. Demo/live states must remain explicit until a real control-plane API and event stream exist.
+`argos-studio/` contiene React 18 + TypeScript + Vite. Ejecutar `npm ci && npm run dev` en ese directorio. El dashboard usa fixtures deterministas de `src/lib/mock.ts`; `src/lib/api.ts` solo comprueba un endpoint `/health` configurable. Un health check exitoso no conecta el dashboard con telemetría de captura real. Los estados DEMO y LIVE deben permanecer separados.
 
-## Important limitations
+## Limitaciones importantes
 
-- TCP stream reassembly, Flow Manager and protocol parsing over reconstructed streams are not implemented.
-- HTTP parser handles request headers only; no body framing, chunked bodies, HTTP/2 or HTTP/3.
-- DNS parser returns the first question; full response/resource-record parsing, EDNS, TCP DNS and DoH are pending.
-- TLS parser extracts SNI only from a complete ClientHello in one TLS record and one TCP payload. TLS decryption and QUIC Initial parsing are not implemented.
-- IP reassembly produces fragmentable payload bytes; it does not reconstruct IP headers and is not connected to the engine.
-- Windows capture has not been built/tested against a pinned SDK, driver and Windows 11 host. macOS live capture is unsupported.
-- PCAP/PCAPNG, JSONL, SQLite event storage, Prometheus, SIEM integrations and production REST/WebSocket hosting are not implemented.
-- No 1 Gbps, zero-loss, p99-latency or fixed-RSS claim is made. Such claims require repeatable benchmarks on named hardware, drivers, OS builds and traffic profiles.
+- Reensamblado TCP, Flow Manager y análisis de protocolos sobre streams reconstruidos no están implementados.
+- HTTP procesa cabeceras de petición; no framing de cuerpos, chunked, HTTP/2 ni HTTP/3.
+- DNS devuelve la primera pregunta; faltan RR completos, EDNS, DNS sobre TCP y DoH.
+- TLS extrae SNI solo de un ClientHello completo dentro de un registro TLS y un payload TCP. No hay descifrado TLS ni parser QUIC Initial.
+- Reensamblado IP produce bytes de payload fragmentable; no reconstruye cabeceras IP ni está conectado al engine.
+- Captura Windows no se ha compilado/probado con SDK, driver y host Windows 11 fijados. Captura macOS no soportada.
+- PCAP/PCAPNG, JSONL, almacenamiento SQLite, Prometheus, integraciones SIEM y REST/WebSocket productivos no implementados.
+- No se afirma 1 Gbps, pérdida cero, latencia p99 ni RSS fijo sin benchmarks repetibles en hardware, drivers, SO y perfiles de tráfico identificados.
 
-## Git workflow and protection
+## Flujo Git y protección
 
-`main` is the canonical integration branch and is protected by Ruleset **Protect main** (ID `31068232`, verified 2027-01-02). Changes must use a topic branch and Pull Request; do not push directly to `main`, force-push it, delete it or bypass required review/checks. Required CI contexts are listed in [RECTIFICATION_STATUS.md](docs/RECTIFICATION_STATUS.md). A ruleset configuration check is not the same as a functional push-rejection test.
+`main` es la rama canónica. Las modificaciones se realizan en una rama de trabajo y Pull Request; no hacer push directo, force-push, borrado ni bypass de protección sobre `main`. La configuración observada del Ruleset Protect main es ID `31068232`; la política vigente debe volver a leerse antes de cada merge. Ocho contextos de CI se ejecutan en el workflow principal. Consultar [CONTRIBUTING](CONTRIBUTING.md) y [estado de rectificación](docs/RECTIFICATION_STATUS.md).
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), [architecture](docs/ARCHITECTURE.md), [data flow](docs/DATA_FLOW.md), [implementation catalog](docs/IMPLEMENTATION_CATALOG.md), [test strategy](docs/TEST_STRATEGY.md) and [roadmap](docs/DEVELOPMENT_ROADMAP.md).
+## Estado vigente de la base
 
+- Main observado: `923337f9428cdf5681f09e12aebcec66332ba2ca`.
+- CI push #277 (ID 53251519130) sobre ese SHA: completed/success, 8/8.
+- PR #19 CAP-001 y PR #21 CAP-002: integrados; validación física Linux y fault injection del ring real siguen NOT VERIFIED.
+- PR #23: workflows ASan/UBSan/TSan y fuzz smoke documentados; no equivalen a campaña sostenida ni prueba local.
+- Índice funcional provisional: 28 %, sin recalcular por esta expansión documental.
+- Wi-Fi, Bluetooth y Web Sniffer: DISEÑO / NOT IMPLEMENTED.
+- Studio: DEMO / SIMULATED.
+- Beta: NOT READY. Producto: NO-GO / NOT ACCEPTED.
 
-## Current status — 2027-01-02
-
-Current canonical evidence: [main commit](https://github.com/JIMP8989/ARGOS/commit/80c023ab1a9a7c9cb31d0b2c9740ed5d7a99cf49), [post-merge CI run #275](https://github.com/JIMP8989/ARGOS/actions/runs/53251002281) completed 8/8 PASS. PR #19 CAP-001 and PR #21 CAP-002 are implemented in source/CI; physical Linux capture and ring fault injection remain NOT VERIFIED. This is CI evidence only, not product acceptance. Provisional weighted functional progress remains 28%; see [CURRENT_STATUS_AND_PROGRESS.md](docs/CURRENT_STATUS_AND_PROGRESS.md) and [current implementation addendum](docs/IMPLEMENTATION_CATALOG_CURRENT_ADDENDUM.md). ASan/UBSan/TSan CI and 1,000-iteration parser fuzz smoke passed in PR #23; local HP OMEN L6 remains NOT RUN. Beta is NOT READY.
+Consulta [estado y avance](docs/CURRENT_STATUS_AND_PROGRESS.md), [roadmap](docs/DEVELOPMENT_ROADMAP.md), [catálogo addendum](docs/IMPLEMENTATION_CATALOG_CURRENT_ADDENDUM.md) y [expansión de alcance](docs/EXPANSION_ALCANCE_WIFI_BLUETOOTH_WEB.md).

@@ -1,81 +1,83 @@
-# ARGOS security policy
+# Política de seguridad de ARGOS
 
-## Reporting
+## Reporte de vulnerabilidades
 
-Report suspected vulnerabilities privately through GitHub Security Advisories. Do not publish exploitable packet samples, credentials, captured payloads or attack instructions in public issues. Include affected commit, platform, reproduction conditions and sanitized evidence.
+Reportar vulnerabilidades de forma privada mediante GitHub Security Advisories. No publicar muestras explotables, credenciales, payloads capturados ni instrucciones de ataque. Incluir commit afectado, plataforma, condiciones de reproducción y evidencia saneada.
 
-## Threat model
+## Modelo de amenazas
 
-ARGOS processes untrusted link-layer frames and network protocol data. Relevant threats include malformed/truncated packets, adversarial fragment and TCP segment patterns, resource exhaustion, parser differentials, memory-lifetime defects, privilege misuse, local API exposure, sensitive telemetry leakage and compromised build dependencies.
+ARGOS procesa tramas de capa de enlace y datos de protocolos no confiables. Amenazas: paquetes truncados/malformados, patrones adversarios de fragmentos/segmentos, agotamiento de recursos, discrepancias entre parsers, defectos de lifetime, privilegios indebidos, exposición de API local, fuga de telemetría sensible y dependencias de build comprometidas.
 
-ARGOS is currently an engineering foundation, not a certified IDS/IPS or a production security appliance. Do not rely on it as the sole enforcement or incident-response control.
+ARGOS es una base de ingeniería, no un IDS/IPS certificado ni un appliance de seguridad de producción. No usarlo como único control de enforcement o respuesta a incidentes.
 
-## Mandatory engineering controls
+## Controles obligatorios
 
-### Untrusted input and memory
-- Validate every length, offset, count, pointer, struct size and integer operation before dereference, copy or allocation.
-- Bound packet sizes, IPv6 extension traversal, fragments, contexts, intervals, TCP flows, stream bytes, parser loops, queues, clients, storage and execution time.
-- Reject malformed and ambiguous framing; do not silently normalize conflicting input.
-- Use explicit ownership. Capture ring pointers are borrowed only during callback execution; async work requires bounded owned copies.
-- Stop and join workers before unmapping rings or releasing handles.
-- Keep Rust parsing safe; confine unsafe code to narrow FFI pointer/slice conversion and validate all caller-controlled arguments.
-- Run ASan/UBSan and TSan as separate supported configurations; retain sanitizer logs.
+### Entrada no confiable y memoria
+- Validar longitudes, offsets, conteos, punteros, tamaño de estructuras y operaciones enteras antes de acceder, copiar o reservar.
+- Acotar paquetes, extensiones IPv6, fragmentos, contextos, intervalos, flujos TCP, bytes de stream, parsers, colas, clientes, almacenamiento y tiempo.
+- Rechazar framing ambiguo/malformado; no normalizar conflictos silenciosamente.
+- Definir ownership explícito. Los punteros del ring son prestados durante callback; trabajo asíncrono requiere copia propia acotada.
+- Detener y unir workers antes de desmontar rings o liberar handles.
+- Mantener parsing Rust seguro; limitar unsafe FFI y validar argumentos.
+- Ejecutar ASan/UBSan y TSan en configuraciones separadas y conservar logs.
 
-### Capture privileges and platform drivers
-- Linux live capture normally requires root or `CAP_NET_RAW`. Never elevate silently; explain the privilege and scope.
-- Windows NDISAPI requires an external SDK/import library and separately installed WinpkFilter driver. Do not silently install, bundle or redistribute the driver; review signing, licensing, version and removal policy.
-- macOS capture is unsupported in the current repository.
-- Capture interface, direction and promiscuous behavior must be explicit. A successful ring initialization is not proof of packet completeness or zero loss.
+### Privilegios y drivers
+- Captura Linux suele requerir root o `CAP_NET_RAW`; nunca elevar privilegios sin aviso.
+- NDISAPI Windows requiere SDK/import library externo y WinpkFilter instalado por separado. No instalar, empaquetar ni redistribuir driver silenciosamente.
+- Captura macOS no está soportada actualmente.
+- Interfaz, dirección y modo promiscuo deben ser explícitos. Inicializar ring no prueba integridad ni ausencia de pérdidas.
 
-### Data handling
-- Do not log packet payloads, HTTP bodies, cookies, authorization headers, credentials, TLS secrets or personal data by default.
-- Store metadata only when required. Payload recording/export must be explicit, access-controlled, bounded, documented and retention-limited.
-- Redact secrets in errors and diagnostics. Avoid dumping raw packet buffers in CI logs.
-- Use UTC for event timestamps and monotonic clocks for timeouts/expiry.
+### Datos
+- No registrar payloads, cuerpos HTTP, cookies, cabeceras de autorización, credenciales, secretos TLS ni datos personales por defecto.
+- Guardar solo metadatos necesarios. Captura/exportación de payload debe ser explícita, controlada, acotada y con retención definida.
+- Redactar secretos en errores/diagnósticos; no volcar buffers crudos en logs CI.
+- UTC para timestamps de eventos; reloj monotónico para expiración.
 
-### Network/API surface
-- A future control-plane API must bind to loopback by default.
-- Remote access requires explicit authentication, authorization, TLS policy and documented threat model.
-- Validate request sizes, pagination, filters and rate limits.
-- WebSocket/event consumers require bounded queues and slow-consumer handling.
-- CORS must not be treated as authentication.
-- Never expose engine control or captured data through an unauthenticated endpoint.
+### API y red
+- API futura ligada a loopback por defecto.
+- Acceso remoto requiere autenticación, autorización, política TLS y threat model documentado.
+- Validar tamaños, paginación, filtros y rate limits.
+- WebSocket necesita colas acotadas y manejo de consumidores lentos.
+- CORS no es autenticación.
+- No exponer control del engine ni datos capturados mediante endpoint sin autenticación.
 
-### Build and supply chain
-- Pin/review dependencies and lockfiles; audit licenses and known vulnerabilities.
-- CI permissions should be least-privilege. Do not expose repository write tokens to untrusted PR code.
-- Generate SBOM, artifact hashes and provenance before release; sign release artifacts only after key management is established.
-- No secrets in source, fixtures, logs or documentation.
+### Build y cadena de suministro
+- Fijar/revisar dependencias y lockfiles; auditar licencias y vulnerabilidades.
+- CI con mínimo privilegio; no exponer tokens de escritura a código PR no confiable.
+- Generar SBOM, hashes y provenance antes de release; firmar solo con gestión de claves definida.
+- No incluir secretos en fuente, fixtures, logs o documentación.
 
-## Current security limitations
+## Limitaciones actuales de seguridad
 
-- IP reassembly is a bounded standalone component, not integrated into the packet pipeline. Its overlap policy is conservative; IPv6 overlaps discard the context, and only exact byte-identical IPv4 duplicates are ignored.
-- TCP reassembly and Flow Manager are not implemented. Protocol parsing is packet/payload-level and can miss segmented messages.
-- HTTP parses request headers only; DNS returns the first question; TLS extracts SNI from a complete single-record ClientHello. TLS decryption is not implemented.
-- Linux capture has no accepted hardware/line-rate/drop guarantee. Ring metadata fault injection and real-device stress remain required.
-- Windows capture source is optional and not validated with a pinned SDK/driver/host.
-- Studio is driven by demo fixtures; it is not a live network monitor.
-- REST, WebSocket, storage, PCAP/PCAPNG, SBOM and signed release packaging are not implemented.
+IP reassembly es módulo aislado; TCP reassembly y Flow Manager no implementados. Parsers son packet-level. HTTP solo cabeceras; DNS primera pregunta; TLS SNI desde ClientHello completo en un único registro/payload. No existe descifrado TLS. Linux no tiene garantía aceptada de line-rate/drop; Windows NDISAPI no validado. Studio usa fixtures. REST, WebSocket, almacenamiento, PCAP/PCAPNG, SBOM y release firmado no implementados.
 
-## Security validation gates
+## Seguridad de la expansión Wi-Fi/Bluetooth/Web
 
-Before production claims:
-1. Add parser fuzz targets and retain a regression corpus.
-2. Run sanitizers on supported runners and test lifecycle/race paths.
-3. Test resource caps with adversarial fragments, flows, queue pressure and slow consumers.
-4. Validate API authorization, loopback defaults and negative cases.
-5. Test secret redaction and retention behavior.
-6. Produce dependency/license audit, SBOM, hashes and signed provenance.
-7. Conduct platform-specific capture/driver validation and document limitations.
+- Capturar solo redes, dispositivos y sistemas propios o con autorización explícita.
+- No intentar descifrar WPA2/WPA3 ni eludir autenticación.
+- Captura Bluetooth host-side no equivale a OTA; identificar la fuente.
+- TLS interception requiere consentimiento y configuración explícita del cliente. No instalar CA raíz ni proxy sin confirmación.
+- Redactar MAC, UUID, cookies, tokens, credenciales y datos personales.
+- Payload desactivado por defecto; cuotas y retención obligatorias.
 
-## References
+## Gates de validación
 
-- [RFC 8200 — IPv6](https://www.rfc-editor.org/rfc/rfc8200)
-- [RFC 9293 — Transmission Control Protocol](https://www.rfc-editor.org/rfc/rfc9293)
-- [RFC 8900 — IP Fragmentation Considered Fragile](https://www.rfc-editor.org/rfc/rfc8900)
-- [Linux PACKET_MMAP documentation](https://docs.kernel.org/networking/packet_mmap.html)
+1. Fuzz y corpus de regresión para parsers.
+2. Sanitizers y pruebas lifecycle/race.
+3. Caps de recursos ante fragmentos, flujos, colas y clientes lentos.
+4. Autorización API, loopback y casos negativos.
+5. Redacción de secretos y retención.
+6. Auditoría de dependencias/licencias, SBOM, hashes y provenance.
+7. Validación física por plataforma/driver y limitaciones publicadas.
+
+## Referencias
+
+- [RFC 8200 IPv6](https://www.rfc-editor.org/rfc/rfc8200)
+- [RFC 9293 TCP](https://www.rfc-editor.org/rfc/rfc9293)
+- [RFC 8900 Fragmentation Considered Fragile](https://www.rfc-editor.org/rfc/rfc8900)
+- [Linux PACKET_MMAP](https://docs.kernel.org/networking/packet_mmap.html)
 - [Microsoft NDIS filter driver installation](https://learn.microsoft.com/windows-hardware/drivers/network/ndis-filter-driver-installation)
 
-## Current validation status — 2027-01-02
+## Estado de validación
 
-CI #253 passed eight configured jobs, but no sanitizer/fuzz campaign, physical NIC stress, NDISAPI driver validation, API authorization test or release attestation is evidenced. ARGOS remains an engineering foundation, not a certified IDS/IPS or production appliance. Do not expose remote API endpoints until loopback defaults, authentication/authorization, rate limits and bounded WebSocket queues are tested. See [current status](docs/CURRENT_STATUS_AND_PROGRESS.md) and [local/beta plan](docs/LOCAL_BETA_VALIDATION_PLAN.md).
+CI #277 sobre main observado completó 8/8. ASan/UBSan/TSan y fuzz smoke tienen runs dedicados PASS; no se acredita fuzz sostenido ni soak local HP OMEN. No hay aceptación de captura física, NDISAPI, autorización API ni release. ARGOS sigue siendo base de ingeniería, no appliance de producción.
