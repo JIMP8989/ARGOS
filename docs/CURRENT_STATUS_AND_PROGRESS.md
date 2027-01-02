@@ -1,6 +1,6 @@
 # ARGOS — estado vigente, avance ponderado y veredicto beta
 
-**Corte:** 2027-01-02 UTC. **main:** `ec2e90b5add3fc5b2f930657bfe818f800a92bfd`. **CI post-merge:** [run #267](`https://github.com/JIMP8989/ARGOS/actions/runs/53248337825`), completed/success, 8/8 jobs sobre ese SHA. PR #19 está integrado; dirección de captura implementada en código/CI, captura física NOT VERIFIED. La auditoría fuente inicial corresponde a `46ee3329dbaddca42f82856953c2afed36640238`.
+**Corte:** 2027-01-02 UTC. **main:** `ec2e90b5add3fc5b2f930657bfe818f800a92bfd`. **CI post-merge:** [run #267](https://github.com/JIMP8989/ARGOS/actions/runs/53248337825), completed/success, 8/8 jobs sobre ese SHA. PR #19 está integrado; dirección de captura implementada en código/CI, captura física NOT VERIFIED. La auditoría fuente inicial corresponde a `46ee3329dbaddca42f82856953c2afed36640238`.
 
 > **FUNDACIÓN DE INGENIERÍA PARCIALMENTE VERIFICADA. PRODUCTO INTEGRAL: NO-GO. BETA: NOT READY / NOT ACCEPTED.**
 
@@ -10,7 +10,8 @@
 - PR #17 documental: run #259 completó 8/8 PASS; merge commit `41ed233b2b8c60cb9523c0e94288e6c28d906495`.
 - CI post-merge #258: ocho jobs PASS sobre `41ed233b2b8c60cb9523c0e94288e6c28d906495`.
 - PR #16 fue fusionado; run #256 completó 8/8 PASS. Añadió validadores sintéticos TPACKET_V3 y un flag de diagnóstico para el filtro saliente.
-- PR #16 NO implementó modos INCOMING/OUTGOING/BOTH ni diferencia ENOPROTOOPT de otros errores; tampoco añadió contador/log de bloques malformados. CAP-001/002 no se declaran resueltos.
+- PR #19 implementa INCOMING/OUTGOING/BOTH y política ENOPROTOOPT con fallback cBPF; otros errores del option syscall fallan setup. CAP-001 está implementado en source/CI, pero NOT ACCEPTED hasta prueba física Linux/NIC.
+- CAP-002 TPACKET_V3 sigue parcial: PR #16 añade validadores y tests sintéticos, pero faltan contador/log de bloques malformados y fault injection de la ruta completa.
 - Native Ubuntu/Windows build + CTest; Windows usa backend stub, no NDISAPI.
 - Rust tests, .NET build/contract test, Bash/PowerShell orchestrators, Studio dependency install/typecheck/build.
 - CMake contiene seis ejecutables CTest comunes y `argos_tpacket3_tests` adicional solo en Linux (7 en Linux, 6 en Windows/macOS).
@@ -120,10 +121,10 @@ Beta privada: pipeline captura→decoder→IP→TCP→L7→eventos→API→Studi
 Beta pública: además soporte publicado, instalador, SBOM, firma/provenance, privacidad/retención, uninstall/rollback y soporte.
 
 ## 8. Evidencia y documentos
-- [main commit](https://github.com/JIMP8989/ARGOS/commit/41ed233b2b8c60cb9523c0e94288e6c28d906495)
-- [CI post-merge #258](https://github.com/JIMP8989/ARGOS/actions/runs/53246244635)
-- [PR #16 / CI #256](https://github.com/JIMP8989/ARGOS/pull/16) — MERGED; CAP acceptance remains incomplete
-- [PR #17 / CI #259](https://github.com/JIMP8989/ARGOS/pull/17) — MERGED; documentation SHA follow-up tracked separately
+- [main commit](https://github.com/JIMP8989/ARGOS/commit/ec2e90b5add3fc5b2f930657bfe818f800a92bfd)
+- [CI post-merge #267](https://github.com/JIMP8989/ARGOS/actions/runs/53248337825)
+- [PR #16 / CI #256](https://github.com/JIMP8989/ARGOS/pull/16) — MERGED; TPACKET tests synthetic
+- [PR #19 CAP-001 / CI #266](https://github.com/JIMP8989/ARGOS/pull/19) — MERGED; physical capture NOT VERIFIED
 - [PR #13](https://github.com/JIMP8989/ARGOS/pull/13), [PR #14](https://github.com/JIMP8989/ARGOS/pull/14)
 - [Ruleset Protect main](https://github.com/JIMP8989/ARGOS/rules/31068232)
 - [Plan local/beta](LOCAL_BETA_VALIDATION_PLAN.md)
