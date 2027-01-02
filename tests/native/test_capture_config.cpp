@@ -1,6 +1,5 @@
-#include "argos_capture_direction_internal.h"
-
 #include <cerrno>
+#include "argos_capture_direction_internal.h"
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -54,19 +53,19 @@ void test_capture_mode_parse() {
 
 void test_capture_ignore_outgoing_unsupported() {
   uint32_t stats_flags = 0;
-  CHECK(argos_capture_ignore_outgoing_result(-1, ENOPROTOOPT) ==
+  CHECK(argos_capture_ignore_outgoing_result(-1, ENOPROTOOPT, ENOPROTOOPT) ==
         ARGOS_CAPTURE_FILTER_FALLBACK_REQUIRED);
   CHECK(argos_capture_fallback_filter_result(-1, &stats_flags) ==
         ARGOS_CAPTURE_FILTER_DEGRADED);
   CHECK((stats_flags & ARGOS_CAPTURE_STATS_OUTGOING_NOT_EXCLUDED) != 0);
 
   stats_flags = 0;
-  CHECK(argos_capture_ignore_outgoing_result(0, 0) ==
+  CHECK(argos_capture_ignore_outgoing_result(0, 0, ENOPROTOOPT) ==
         ARGOS_CAPTURE_FILTER_APPLIED);
   CHECK(argos_capture_fallback_filter_result(0, &stats_flags) ==
         ARGOS_CAPTURE_FILTER_APPLIED);
   CHECK(stats_flags == 0);
-  CHECK(argos_capture_ignore_outgoing_result(-1, EIO) ==
+  CHECK(argos_capture_ignore_outgoing_result(-1, EIO, ENOPROTOOPT) ==
         ARGOS_CAPTURE_FILTER_FATAL);
 }
 }
