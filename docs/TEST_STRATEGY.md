@@ -40,12 +40,12 @@ Tracked test sources include:
 - `tests/native/test_checksum.cpp`
 - `tests/native/test_icmp.cpp`
 - `tests/native/test_capture_config.cpp` (cross-platform direction/ABI policy)
-- `tests/native/test_tpacket3.cpp` (Linux-only TPACKET_V3 metadata helpers)
+- `tests/native/test_tpacket3.cpp` (Linux-only TPACKET_V3 metadata, malformed-block count and block-release helpers)
 - `tests/native/test_ip_reassembly.cpp`
 - Rust unit tests in `rust/src/lib.rs`
 - `dotnet/Argos.Control.Tests/Program.cs` (small JSON/text banner contract test)
 
-CMake builds six common native test executables: engine, BufferPool, checksum, IP reassembly, ICMP and capture config; Linux adds the TPACKET_V3 metadata test (seven total). CI also has Rust, .NET, orchestrator and Studio jobs. No tracked fuzz harness/corpus or benchmark suite was present in the audited tree.
+CMake builds six common native test executables: engine, BufferPool, checksum, IP reassembly, ICMP and capture config; Linux adds the TPACKET_V3 metadata/malformed-block test (seven total). CI also has Rust, .NET, orchestrator and Studio jobs. No tracked fuzz harness/corpus or benchmark suite was present in the audited tree.
 
 ## 4. Sanitizers and fuzzing
 
