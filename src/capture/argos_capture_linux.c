@@ -163,7 +163,7 @@ static int32_t apply_capture_direction(struct argos_capture* capture,
                                   &ignore_outgoing, sizeof(ignore_outgoing));
     const int error_number = result == 0 ? 0 : errno;
     const int policy =
-        argos_capture_ignore_outgoing_result(result, error_number);
+        argos_capture_ignore_outgoing_result(result, error_number, ENOPROTOOPT);
     if (policy == ARGOS_CAPTURE_FILTER_APPLIED) return ARGOS_STATUS_OK;
     if (policy == ARGOS_CAPTURE_FILTER_FATAL) {
       fprintf(stderr, "ARGOS: PACKET_IGNORE_OUTGOING failed (errno=%d).\\n",
