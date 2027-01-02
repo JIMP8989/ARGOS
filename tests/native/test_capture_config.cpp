@@ -14,6 +14,22 @@
 } } while (false)
 
 namespace {
+
+struct LegacyCaptureStatsLayout {
+  uint32_t struct_size;
+  uint32_t flags;
+  uint64_t packets_delivered;
+  uint64_t bytes_delivered;
+  uint64_t kernel_packets;
+  uint64_t kernel_drops;
+  uint64_t queue_freezes;
+};
+static_assert(sizeof(LegacyCaptureStatsLayout) ==
+              offsetof(argos_capture_stats, malformed_blocks),
+              "malformed_blocks must remain an appended ABI field");
+static_assert(sizeof(argos_capture_stats) ==
+              offsetof(argos_capture_stats, malformed_blocks) + sizeof(uint64_t),
+              "capture stats extension must append exactly one uint64_t");
 void test_capture_mode_parse() {
   argos_capture_config config{};
   uint32_t flags = 99;
