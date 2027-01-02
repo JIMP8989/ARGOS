@@ -101,3 +101,7 @@ Linux integration tests in an isolated namespace/lab:
 Linux kernel PACKET_MMAP uses a configurable mmap circular buffer and can reduce per-packet syscall overhead; it does not guarantee zero loss. Export distinct packet/drops/freeze counters and document their source/semantics. Measure NIC/driver drops separately where available. Benchmark with named kernel, NIC, driver, ring geometry, CPU, traffic mix, packet rate and duration.
 
 Reference: [Linux kernel Packet MMAP documentation](https://docs.kernel.org/networking/packet_mmap.html).
+
+## Current validation boundary — 2027-01-02
+
+CI #253 proves build/test on a GitHub Ubuntu runner, not physical NIC capture or validation of each capture mode. Keep reliability/performance claims NOT VERIFIED until kernel, NIC, driver, permissions, workload, drops and stop behavior are measured. See [local/beta plan](LOCAL_BETA_VALIDATION_PLAN.md).
