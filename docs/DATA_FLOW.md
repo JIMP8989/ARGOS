@@ -1,77 +1,96 @@
-# ARGOS — Flujo de datos y límites entre componentes
+# ARGOS data flow, ownership and event contracts
 
-## Camino objetivo
+**Baseline:** `main@687d875b741e99b80d5cc1094752ac64a9a61a78`.
+
+## 1. Implemented path
 
 ```text
 NIC
- └─ C11 capture adapter
-     └─ callback (bytes prestados, vida limitada al callback)
-         └─ bounded ingress queue + owned copy
-             └─ C++ Ethernet/VLAN/IP decoder
-                 ├─ IPv4/IPv6 fragment adapter
-                 │   └─ IP reassembler (payload IP; no reconstruye headers)
-                 └─ transport decoder
-                     ├─ TCP segment → FlowManager → TCP reassembler
-                     │   └─ ordered byte stream → Rust protocol registry
-                     ├─ UDP datagram → Rust UDP/DNS dispatch
-                     └─ ICMP/ICMPv6 classifier
-                         └─ normalized events/counters
-                             └─ versioned C ABI / .NET host
-                                 ├─ REST (query/control)
-                                 ├─ WebSocket (bounded event stream)
-                                 ├─ SQLite event store
-                                 ├─ JSONL / Prometheus
-                                 └─ ARGOS Studio
+ -> Linux AF_PACKET socket
+ -> TPACKET_V3 mmap RX ring
+ -> C capture worker
+ -> C++ argos_engine_process_packet()
+ -> Ethernet / VLAN / IPv4 or IPv6 extension decode
+ -> TCP/UDP header metadata
+ -> Rust packet-payload parser calls (HTTP / DNS / TLS SNI)
+ -> native atomic counters
+ -> .NET CLI polls capture + engine statistics
 ```
 
-## Estado real frente a objetivo
+Windows has an optional, unvalidated NDISAPI adapter; macOS uses an unsupported stub. The capture callback receives borrowed ring bytes only for callback duration.
 
-| Tramo | Estado |
-|---|---|
-| NIC → Linux capture | Implemented, pruebas de hardware/carga pendientes |
-| Capture callback ownership | Contrato documentado; consumers async deben copiar |
-| C++ L2-L4 decode | Partial; no consume reassembled IP |
-| IP reassembly | Implemented aislado; no adapter conectado |
-| TCP reassembly | Planned |
-| Flow manager | Planned |
-| Rust HTTP/DNS/TLS | Partial; hoy reciben paquetes, no streams TCP reconstruidos |
-| ABI pública | Implemented; no expone todavía flows/events/sessions |
-| .NET | CLI/PInvoke básico |
-| REST/WebSocket | Planned |
-| Storage/export | Planned |
-| Studio | UI con mocks; conexión real pendiente |
+## 2. Target pipeline (not implemented end-to-end)
 
-## Reglas de ownership
+```text
+NIC
+ -> capture adapter
+ -> bounded ingress / owned packet buffer
+ -> link decoder
+ -> IPv4/IPv6 fragment descriptor
+ -> IP reassembler (payload output)
+ -> transport decoder
+     ├─ TCP -> FlowManager -> TCP reassembler -> ordered byte stream -> Rust registry
+     ├─ UDP -> datagram parser / DNS
+     └─ ICMP/ICMPv6 classifier
+ -> normalized bounded events + counters
+ -> public ABI / .NET session host
+ -> REST (query/control) + bounded WebSocket (events)
+ -> SQLite / JSONL / PCAPNG / Prometheus (future)
+ -> ARGOS Studio
+```
 
-- La memoria de captura es prestada. No almacenar punteros del callback.
-- Los bloques BufferPool se identifican por `BufferHandle`; solo el propietario actual puede liberarlos.
-- Una entrega a otro hilo requiere transferencia explícita o copia y una cola de capacidad finita.
-- Los eventos son DTOs con valores propios, no vistas a buffers del paquete.
-- El stream TCP es una vista ordenada sobre bytes retenidos por el reassembler; su lifetime debe estar limitado al callback o al handle de lease acordado.
+## 3. State of each edge
 
-## Seguridad y privacidad
+| Edge/component | State | Evidence boundary |
+|---|---|---|
+| NIC → Linux capture | IMPLEMENTED | Source exists; physical capture, loss and stress tests NOT ACCEPTED |
+| Capture → decoder | IMPLEMENTED | Engine-backed capture calls packet processing synchronously |
+| Decoder L2–L4 | PARTIAL | Bounded frame parsing; no reassembly integration |
+| IP fragment descriptor → IP reassembler | NOT IMPLEMENTED | Standalone reassembler exists, adapter absent |
+| IP reassembly | IMPLEMENTED isolated | Unit test source exists; execution depends on CI run and environment |
+| TCP Flow Manager/reassembly | NOT IMPLEMENTED | Design only |
+| Rust protocol parsing | PARTIAL | Packet-level parser calls; no reconstructed stream |
+| Public ABI | IMPLEMENTED | ABI v2; no flow/event/session DTO surface |
+| .NET control plane | PARTIAL | CLI/PInvoke; no REST/WS/session manager |
+| Storage/export | NOT IMPLEMENTED | No SQLite/JSONL/PCAPNG/Prometheus writer |
+| Studio live data | NOT IMPLEMENTED | UI uses demo fixtures |
+ 
+## 4. Ownership and lifetimes
 
-- El payload es entrada hostil: longitudes, offsets, contadores y aritmética deben validarse antes de leer o reservar.
-- El parser nunca debe leer fuera de la longitud capturada.
-- Los límites de contexto, fragmentos, stream, colas, clientes y disco deben tener defaults finitos.
-- No persistir cuerpos HTTP, cookies, credenciales ni payload arbitrario por defecto.
-- API escucha en loopback por defecto; acceso remoto requiere autenticación/autorización explícita.
-- WebSocket y EventService aplican backpressure y desconexión de consumidores lentos.
+- Linux TPACKET_V3 packet bytes are borrowed from the mmap ring. The engine parses synchronously before the block is returned to the kernel.
+- User callbacks must not retain packet pointers after callback return.
+- Any asynchronous consumer must copy into a bounded owned buffer or hold an explicitly defined lease whose lifetime outlives consumption.
+- BufferPool consumers own a generational `BufferHandle`; release exactly once. A raw pointer is not an ownership token.
+- IP reassembly copies fragment payload bytes before returning. Completion transfers a handle to the caller; release on every success and error path.
+- TCP stream chunks must have explicit lifetime (callback-scoped immutable view or ref-counted/leased bounded storage); never expose a pointer into a reusable capture ring.
+- Shutdown order: stop ingress, signal worker, join worker, drain/cancel consumers, release flow/reassembly leases, unmap/close capture resources, then destroy engine/pool.
 
-## Contrato temporal
+## 5. Time, ordering and counters
 
-- Timeout/reassembly/eviction usan tiempo monotónico en nanosegundos o milisegundos, con unidad declarada en cada API.
-- `observed_at` y tiempos visibles son UTC.
-- No calcular duraciones restando timestamps UTC del sistema.
+- Use monotonic time for fragment/flow expiry, timeout and latency intervals.
+- Use UTC ISO-8601 for event timestamps.
+- Preserve capture timestamp and source clock semantics separately; do not assume all backends use identical clock domains.
+- Distinguish packets observed, accepted by kernel/ring, delivered to callback, parsed, dropped due to ring pressure, rejected as malformed and discarded by resource caps.
+- Counter names must specify unit, scope, reset behavior and whether kernel/interface drops are included.
 
-## Contrato de eventos objetivo
+## 6. Event envelope (proposed)
 
-Cada evento transportado debe contener:
-- `schema_version`: versión entera.
-- `event_id`: identificador monotónico dentro de la sesión o UUID documentado.
-- `observed_at`: UTC ISO-8601.
-- `session_id`: identificador de sesión.
-- `event_type`: enum/string versionado.
-- `data`: DTO específico por tipo, nunca un mapa arbitrario sin límites.
+Do not treat this as an implemented ABI. The first producer/consumer PR must define and contract-test the exact DTO.
 
-La definición concreta del DTO se hará junto con el primer productor y sus pruebas de contrato; no se inventa un esquema de `data` antes de tener los tipos reales.
+Required envelope candidates:
+- `schema_version`: integer schema version.
+- `event_id`: monotonic session-local sequence or documented UUID.
+- `observed_at`: UTC timestamp.
+- `session_id`: opaque capture-session identifier.
+- `event_type`: versioned enum.
+- `data`: typed event payload with explicit maximum lengths.
+
+Avoid unbounded arbitrary maps and packet payloads. Include provenance and quality indicators (e.g. capture loss, truncated, reassembly gap, overlap-tainted) where they materially affect interpretation.
+
+## 7. Backpressure and privacy
+
+- Every queue, event fanout, flow table, reassembly buffer and client subscription is bounded.
+- Slow consumers are dropped/disconnected or receive explicit gap markers; they must not block capture indefinitely.
+- API binds to loopback by default; remote access requires explicit authentication and authorization.
+- Do not persist HTTP bodies, cookies, credentials, TLS secrets or arbitrary payloads by default.
+- Export and retention require explicit opt-in, quotas and cleanup semantics.

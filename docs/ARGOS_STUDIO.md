@@ -1,76 +1,103 @@
 # ARGOS Studio — UX, UI and integration contract
 
-## Product role
+**Audited source:** `main@687d875b741e99b80d5cc1094752ac64a9a61a78`.
 
-ARGOS Studio is the human-facing observability surface. It is not a packet editor, IDS/IPS, MITM proxy or Wireshark clone. The native data plane remains isolated from C#; Studio communicates only with the .NET control plane. The control plane alone owns the versioned C ABI boundary.
+## 1. Product role
 
-## Design system
+ARGOS Studio is the human-facing observability and control surface. It is not a packet editor, IDS/IPS, MITM proxy or Wireshark clone. Studio communicates with the .NET control plane over an explicit API; it must not call the native C ABI directly.
 
-- Dark, low-glare interface with explicit surface hierarchy and restrained cyan accent.
-- Inter for interface typography; DM Mono for addresses, counters, IDs and protocol metadata.
-- Numeric telemetry uses tabular alignment; protocol and state labels use consistent semantic colors.
-- Responsive sidebar collapses to a mobile drawer; tables scroll horizontally on narrow viewports.
-- Keyboard command search: Ctrl/Cmd+K; Escape closes it.
-- Focus-visible outlines and reduced-motion support are included.
-- Demo records are visibly labelled. Never interpret them as capture output or performance evidence.
+## 2. Current implementation
 
-## Current pages
+Technology in `argos-studio/package.json`: React 18, TypeScript, Vite 6, Tailwind CSS, Recharts 2.x, TanStack Query, TanStack Virtual, Zustand, cmdk, Framer Motion, Sonner and Lucide.
 
-- Overview: illustrative throughput chart, protocol mix, KPI cards, sample flows and activity feed.
-- Network flows: searchable sample records, protocol filter and a detail inspector.
-- HTTP, TLS, DNS: protocol landing surfaces; no live event stream is claimed.
-- Settings: API connection probe and explicit integration status.
+Source observations:
+- `src/App.tsx` imports `demoTelemetry`, `demoFlows`, `demoEvents`, `protocolShare` and `trafficSeries` from `src/lib/mock.ts`.
+- KPI cards, charts, flow table and event feed are rendered from deterministic demo fixtures.
+- `src/lib/api.ts` reads `VITE_ARGOS_API_URL` and checks only `GET /health` with a 2.5-second timeout.
+- A successful health check proves only that the configured endpoint answered; it does not prove capture is running or that dashboard data is live.
+- No REST flow/event API or WebSocket stream is implemented by the current .NET CLI.
+- The UI virtualizes the currently supplied flow array; it does not establish backend cursor pagination or a 10k/100k live-flow performance claim.
 
-## Control-plane integration — proposed, not implemented
+Therefore current Studio state is **DEMO / SIMULATED**, not live monitoring.
 
-The current .NET application is a CLI. The following endpoints are a design contract for a future control-plane host, not existing routes:
+## 3. Existing UX surface
 
-| Endpoint | Purpose | Required behavior |
-|---|---|---|
-| GET /health | Readiness | Return app version, ABI version, engine availability and capture backend capability. |
-| GET /v1/interfaces | Interface inventory | Stable interface IDs; report backend and permission status. |
-| POST /v1/capture/sessions | Capture lifecycle | Validate interface/options, return session ID; enforce one explicit owner and bounded resource limits. |
-| DELETE /v1/capture/sessions/{id} | Stop capture | Idempotent stop; return final counters and stop reason. |
-| GET /v1/flows | Flow query | Cursor pagination, stable IDs, bounded page size and server-side filters. |
-| GET /v1/events | Historical events | Cursor pagination and schema version. |
-| WS /v1/stream | Live events | Versioned envelopes, sequence/cursor, heartbeat, bounded queues, backpressure and reconnect semantics. |
-| GET /metrics | Prometheus | Only publish metrics actually measured by the engine/control plane. |
+The source includes:
+- overview dashboard, traffic chart, protocol mix, KPI cards and event feed;
+- flow search/filter and inspector;
+- HTTP, TLS and DNS landing surfaces;
+- settings/API connectivity probe;
+- responsive sidebar/mobile navigation;
+- command palette (Ctrl/Cmd+K, Escape, slash shortcut);
+- grouped navigation keyboard shortcuts;
+- focus-visible and reduced-motion styling;
+- Sonner feedback and loading state for API health probe.
 
-### Event envelope
+These UI elements are not proof that the corresponding backend capability exists. Protocol landing pages and dashboard visualizations remain illustrative until connected to real event DTOs.
 
-Every stream event should carry `schema_version`, `event_id`, `observed_at`, `session_id`, `event_type` and a typed `data` object. Include capture provenance (interface, direction, timestamp quality) and parser status. Avoid raw payload export by default. Never put secrets or decrypted content into logs.
+## 4. Design system and accessibility
 
-### Safety and operational requirements
+- Dark, low-glare surfaces with clear contrast and restrained accent use.
+- Inter/system sans for interface text; monospace for addresses, IDs and counters.
+- Tabular numeric alignment for telemetry.
+- Semantic state labels; color is never the only status signal.
+- Keyboard navigation and visible focus.
+- Respect `prefers-reduced-motion`.
+- Responsive behavior at narrow widths; tables provide usable overflow or alternate layouts.
+- Every async view has loading, empty, error, offline and stale states.
+- All interactive controls have accessible names and keyboard operation.
+- Avoid excessive motion, decorative noise and misleading live badges.
 
-- Bind to loopback by default. Remote access requires explicit opt-in, authentication, TLS and authorization.
-- Validate request sizes, filter complexity, page sizes and session resource limits.
-- Never expose a generic native function invocation endpoint.
-- Use cancellation and bounded channels; slow clients must not stall packet capture.
-- Surface stale/disconnected/error states distinctly from zero traffic.
-- API version and ABI version are separate contracts. Breaking API changes require a new API major; ABI changes follow the native ABI policy.
-- UI target metrics must be computed from measured timestamps and exported with units and provenance. The dashboard must not synthesize missing measurements.
+## 5. Required demo/live separation
 
-## Acceptance gates before live mode
+Maintain two explicit modes:
+- **Demo:** fixture data, persistent visible DEMO label, deterministic timestamps/values, no implication of actual packet capture.
+- **Live:** only after backend API/session/event contracts are implemented and verified. Show capture state, selected interface, session ID, last update, source provenance, drops, stale/disconnected state and reassembly quality.
 
-1. .NET host exposes and tests the versioned REST/stream contract.
-2. Integration tests cover startup, permissions, session lifecycle, reconnect, cancellation, slow consumers and malformed requests.
-3. Flow/event schemas are generated or contract-tested against the native ABI and Rust parser outputs.
-4. Live UI replaces mock providers only after the API is available; demo mode remains a deliberate offline option.
-5. Table virtualization, server-side cursor pagination and load tests are completed before 10k-flow support is claimed.
+Never silently fall back from live to demo. If live API disconnects, show offline/stale state and preserve the fact that values are no longer current.
 
-## UI implementation increment — main
+## 6. Proposed backend contract (not implemented)
 
-The following interaction-layer work is implemented in the Studio source:
+Do not ship client code against assumed routes. The first producer/consumer PR must agree and contract-test:
+- `GET /health`: liveness/readiness semantics, engine version, ABI version and backend status.
+- `GET /api/v1/interfaces`: stable interface IDs, display name, capabilities and permission status.
+- `POST /api/v1/sessions`: validated capture config; returns opaque session ID.
+- `GET /api/v1/sessions/{id}`: lifecycle, selected interface, start time and counters.
+- `POST /api/v1/sessions/{id}/stop`: idempotent cancellation/stop.
+- `GET /api/v1/flows`: bounded filters, cursor pagination and maximum page size.
+- `GET /api/v1/events`: bounded history/cursor.
+- `WS /api/v1/events`: versioned event envelopes, sequence/gap markers, backpressure and reconnect semantics.
 
-- Command palette uses `cmdk`, with page navigation and CSV/API actions; Ctrl/Cmd+K opens it and Escape closes it.
-- Grouped navigation shortcuts: `G` then `D` (overview), `G` then `F` (flows), `G` then `H` (HTTP), `G` then `T` (TLS), `G` then `N` (DNS), and `G` then `S` (settings). `/` opens the command palette.
-- Flow rows use TanStack Virtual with a fixed estimated row height and overscan. This virtualizes the currently supplied dataset; it is not a benchmark or proof of 100k-row performance. Server cursor pagination and load testing remain required.
-- Flow list hover/focus toggles a paused UI state. Since the present source is demo data and there is no WebSocket source, this is not a live-stream pause/resume implementation.
-- Inspector entry/exit uses Framer Motion spring transitions.
-- Sonner is mounted globally; API connection checks provide success/error feedback and a skeleton loading indicator.
-- Added a subtle 32px grid background, JetBrains Mono for numeric/technical data, semantic motion primitives and reduced-motion handling.
-- Dark mode remains the fixed native theme in this increment. A light theme and user theme switching are not implemented; chart CSS tokens are defined for future theme adaptation.
+All routes above are design candidates, not current API endpoints. Bind loopback by default; remote exposure requires authentication/authorization, TLS and rate limits.
 
-### Status boundary
+## 7. UI data architecture
 
-These UI changes do not implement the .NET REST host, WebSocket stream, capture lifecycle, Prometheus exporter, live protocol data, or production authentication. The existing demo data remains explicitly labelled. No claim of 100k-row, 1 Gbps, p99 latency, or memory performance is made without a reproducible benchmark.
+Recommended only after DTOs are defined:
+- typed API client with request timeout, cancellation and schema validation;
+- session store for lifecycle and selected interface;
+- flow store with server cursor pagination and bounded cache;
+- event stream store with sequence tracking, reconnect and explicit gaps;
+- query cache invalidation after session start/stop;
+- no duplicated source of truth between REST snapshots and WS deltas;
+- export cancellation and progress states;
+- user-facing distinction between capture drops, parser rejects and UI event gaps.
+
+## 8. Performance and dependency work
+
+Do not upgrade Recharts or restructure Vite solely to silence a warning. Inspect lockfile, API compatibility and actual bundle composition first. Use dynamic import for route-level code only where measured bundle analysis justifies it. The package currently declares Recharts `^2.15.0`; previous notes recorded a 2.15.4 resolution and a 919.10 kB chunk, but those historical build metrics were not recalculated in this audit.
+
+Acceptance for scale requires measured dataset size, browser, device, pagination strategy, render latency, memory and dropped UI events. Virtualizing a demo array is not a live throughput benchmark.
+
+## 9. Studio acceptance checklist
+
+- [ ] Demo mode permanently and clearly labelled.
+- [ ] Live mode cannot display fixture data as capture data.
+- [ ] Loading, empty, error, offline, stale and permission-denied states.
+- [ ] Session lifecycle: create, active, stop, failed, reconnect.
+- [ ] Interface selection and capture capability disclosure.
+- [ ] Flow cursor pagination and server-side filters.
+- [ ] Event stream sequence/gap handling and slow-client behavior.
+- [ ] Keyboard and screen-reader support.
+- [ ] Reduced motion and responsive layouts.
+- [ ] E2E tests against a real local control-plane instance.
+- [ ] Bundle analysis and performance tests with stated device/browser.

@@ -1,175 +1,124 @@
-# ARGOS — Diseño de TCP stream reassembly (ARG-003)
+# ARGOS TCP stream reassembly design (ARG-003)
 
-**Estado:** DISEÑO PROPUESTO · **Implementación:** NOT IMPLEMENTED · **Integración:** NOT IMPLEMENTED  
-**Dependencia arquitectónica:** ARG-004 Flow Manager.  
-**Alcance:** diseño normativo para una implementación posterior. Este documento no declara código funcional ni pruebas ejecutadas.
+**Status:** design only. **Implementation:** NOT IMPLEMENTED. **Integration:** NOT IMPLEMENTED.  
+**Depends on:** Flow Manager contract and IP/transport pipeline.  
+**Normative protocol reference:** [RFC 9293 — TCP](https://www.rfc-editor.org/rfc/rfc9293).
 
-## 1. Objetivos y no objetivos
+## 1. Scope and non-goals
 
-Reconstruir, de forma acotada y determinista, los flujos TCP de ambas direcciones. Tolerar reordenamiento y retransmisiones; detectar solapamientos; imponer límites de memoria y tiempo; descartar datos ambiguos de forma conservadora.
+Reconstruct bounded bidirectional TCP byte streams from observed segments, tolerate reordering and retransmission, detect overlaps/gaps, enforce memory/time limits and signal incomplete/ambiguous data to protocol parsers.
 
-Fuera de alcance: captura, decodificación IP, IP reassembly, negociación TCP completa, retransmisión activa, terminación de conexiones, descifrado TLS, normalización específica de aplicaciones y persistencia.
+Not in scope: TCP endpoint behavior, active retransmission, connection termination, TLS decryption, application-specific normalization or persistent packet capture.
 
-## 2. FlowKey y dirección
+## 2. Flow identity
 
-### 2.1 Clave canónica
+Use a canonical bidirectional 5-tuple: address family, two endpoints (16-byte address + port) and protocol. Preserve address family explicitly; do not collapse IPv4-mapped IPv6 into IPv4 without checking family. Sort endpoint pairs deterministically to obtain one connection key independent of packet direction.
 
-Identidad de conexión: 5-tupla formada por familia IP (4/6), dirección origen y destino (16 bytes), puerto origen/destino y protocolo TCP.
+Each connection has two independent directional states. Track a monotonically assigned generation so a reused 4-tuple is not mistaken for an old connection. Ambiguous direction or malformed tuple must not reach L7.
 
-La clave de conexión es bidireccional y canónica: comparar endpoints como pares (address[16], port), ordenarlos lexicográficamente y almacenar endpoint_low y endpoint_high. No crear dos conexiones para el tráfico inverso.
+## 3. TCP state
 
-Cada conexión contiene dos DirectionState independientes: LOW_TO_HIGH y HIGH_TO_LOW. La dirección de cada segmento se determina comparando su endpoint emisor con los dos endpoints de la clave. Esto evita duplicar el estado de conexión y conserva el sentido necesario para parsers L7.
+Track SYN_SENT, SYN_RECEIVED, ESTABLISHED, MIDSTREAM, FIN_WAIT, CLOSING, CLOSED and EXPIRED (or an equivalent documented state machine). Handle:
+- initial SYN and retransmitted SYN;
+- reverse SYN+ACK and final ACK;
+- capture beginning midstream;
+- SYN/FIN consuming sequence space;
+- FIN in each direction;
+- RST immediate close;
+- timeout and tuple reuse;
+- handshake anomalies and capture loss.
 
-IPv4 se representa internamente como IPv4-mapped IPv6 en los últimos cuatro bytes, pero la familia se conserva como parte explícita de la clave para evitar colisiones accidentales con IPv6. No comparar direcciones en formato textual ni resolver DNS para formar claves.
+Do not infer a fully established connection solely from observed payload. Mark incomplete handshake and capture quality.
 
-### 2.2 Casos borde
+## 4. Sequence arithmetic and insertion
 
-- IPv4 e IPv6 no colisionan.
-- Mismos hosts con puertos invertidos producen la misma clave.
-- Mismo host y mismo puerto en ambos extremos: admitir solo con dirección resoluble; si es ambiguo, no entregar el segmento a L7.
-- IPv4-mapped IPv6 no se normaliza a IPv4 sin comprobar familia.
-- Protocolo distinto no comparte clave.
+Use TCP serial arithmetic modulo 2^32 as specified by RFC 9293. The active comparison window must remain below 2^31 to keep ordering unambiguous.
 
-## 3. Máquina de estados TCP
+Represent payload as half-open sequence intervals. Validate sequence arithmetic and payload length before allocation. Advance the next contiguous sequence exactly once; never deliver duplicate bytes twice.
 
-| Estado | Evento | Siguiente estado | Acción |
-|---|---|---|---|
-| NONE | SYN inicial | SYN_SENT | Guardar ISN, iniciador y timestamp monotónico |
-| SYN_SENT | SYN+ACK válido inverso | SYN_RECEIVED | Guardar ISN del responder y ACK esperado |
-| SYN_RECEIVED | ACK válido del iniciador | ESTABLISHED | Inicializar next_seq por dirección |
-| SYN_SENT/SYN_RECEIVED | Datos sin handshake observado | MIDSTREAM | Marcar handshake incompleto; no asumir contexto confiable |
-| ESTABLISHED | Payload válido | ESTABLISHED | Insertar bytes en reassembly direccional |
-| ESTABLISHED | FIN en un sentido | FIN_WAIT | FIN consume un número de secuencia |
-| FIN_WAIT | FIN opuesto y ACKs correspondientes | CLOSING | Ambos sentidos cerrados localmente |
-| CLOSING | ACK final o timeout corto | CLOSED | Drenar consumidores y liberar buffers |
-| Cualquier estado activo | RST | CLOSED | Marcar reset y descartar intervalos pendientes |
-| Cualquier estado | Timeout o violación fatal | EXPIRED | Cerrar, liberar y registrar motivo |
+- Identical fully covered retransmission: deduplicate.
+- Out-of-order non-overlapping segment: retain as bounded pending interval.
+- Adjacent intervals: coalesce without copying unbounded data.
+- Partial overlap with identical bytes: preserve unique-byte accounting and merge.
+- Conflicting overlap: deterministic policy and explicit taint/close signal.
+- Out-of-window or serially ambiguous segment: reject and count.
+- Gaps: expose gap markers; do not fabricate bytes to make a stream contiguous.
 
-SYN retransmitido no crea otra conexión. SYN con ISN distinto para la misma clave se trata como nueva generación solo después de cerrar/expirar la anterior. Un 4-tuple reutilizado no debe confundirse con la misma conexión: cada entrada conserva generación interna y timestamps.
+Counters should distinguish observed bytes, unique bytes, delivered bytes, retransmissions, identical/conflicting overlaps, gaps, out-of-window segments and resource drops.
 
-### 3.1 Datos mínimos
+## 5. Overlap policy
 
-Por dirección: ISN, next_seq, acknowledged_seq, ventana anunciada, fin de secuencia, FIN visto/confirmado, RST, intervalos pendientes, bytes contiguos y presupuesto consumido.
+Recommended first release: **strict conflict handling**. Exact retransmissions are deduplicated. Any conflicting overlap marks the direction/connection tainted and stops trusted L7 parsing for that direction (or closes it under an explicitly selected strict mode).
 
-Por conexión: estado, generación, timestamps monotónicos de actividad/progreso, handshake observado/incompleto, calidad de captura, estado tainted y motivo de cierre.
+Do not silently choose LAST_WINS. FIRST_WINS can be deterministic but may diverge from the destination endpoint's interpretation; if selected, retain a tainted quality flag and document endpoint-differential risk. Parser consumers must never present tainted bytes as trustworthy content.
 
-Comparar secuencias con serial arithmetic módulo 2^32. La ventana efectiva debe ser menor que 2^31. SYN y FIN consumen espacio de secuencia aunque no aporten payload.
+## 6. Resource and timeout policy
 
-## 4. Retransmisiones, reordenamiento y solapamientos
+The following are proposed starting values only; they are not implemented or benchmark-validated:
 
-Convertir cada segmento en intervalo semiabierto [seq_payload_start, seq_payload_end), descontando SYN y validando overflow antes de reservar memoria.
+| Resource | Initial proposal |
+|---|---:|
+| Active connections | 4,096 |
+| Pending intervals per direction | 128 |
+| Pending bytes per direction | 1 MiB |
+| Pending bytes per connection | 2 MiB |
+| Global TCP reassembly budget | 64 MiB |
+| SYN_SENT/SYN_RECEIVED timeout | 30 s |
+| ESTABLISHED idle timeout | 300 s |
+| FIN_WAIT/CLOSING timeout | 30 s |
+| MIDSTREAM timeout | 60 s |
+| CLOSED retention | 2 s |
 
-- Retransmisión idéntica totalmente cubierta por bytes almacenados: deduplicar; no duplicar entrega ni bytes únicos.
-- Segmento fuera de orden sin solapamiento: guardar como intervalo pendiente acotado.
-- Extensión parcial con bytes coincidentes: fusionar intervalos y entregar únicamente el prefijo contiguo.
-- Solapamiento con bytes diferentes: aplicar la política de la sección 5.
-- Segmento fuera de ventana o ambiguo en serial arithmetic: descartar y contar.
-- Entregar al consumidor solo el prefijo contiguo desde next_seq; avanzar next_seq una sola vez.
+Revisit using measured workload and threat model. Enforce per-direction, per-flow and global limits. Expire with monotonic time. No unbounded map/vector growth and no capture-thread blocking.
 
-Contadores internos mínimos: bytes_observed, bytes_unique, bytes_delivered, retransmissions, overlap_identical, overlap_conflict, out_of_window y resource_drops. La retransmisión se determina por espacio de secuencia, no solo por igualdad de payload.
+## 7. Backpressure and eviction
 
-## 5. Política de solapamiento conflictivo
+When a cap is reached:
+1. reject the new interval without blocking capture;
+2. increment a specific counter and rate-limit diagnostics;
+3. reclaim already CLOSED entries;
+4. expire incomplete handshakes and stale MIDSTREAM entries according to documented policy;
+5. never silently evict an established stream with no observable event;
+6. mark any downstream consumer gap or truncation.
 
-**Recomendación: FIRST_WINS por conexión/dirección, con cierre conservador opcional ante conflicto.**
+Define deterministic ordering for eviction and stable close reasons.
 
-FIRST_WINS es determinista y evita que segmentos posteriores reescriban bytes ya entregados a L7. LAST_WINS puede hacer que observadores distintos reconstruyan contenidos distintos según el orden de llegada y facilitar evasión entre sensores. FIRST_WINS tampoco garantiza coincidir con el endpoint destino; por ello todo conflicto debe registrarse.
+## 8. Ownership and concurrency
 
-Reglas:
-1. Bytes ya entregados son inmutables.
-2. Para bytes almacenados aún no entregados, conservar el primer byte observado.
-3. Si el conflicto toca bytes ya entregados, incrementar contador y marcar stream_tainted.
-4. Modo estricto: cerrar el flujo L7 ante cualquier conflicto; recomendado para inspección de alta integridad.
-5. No soportar LAST_WINS en la primera versión.
-6. El parser L7 recibe el indicador tainted y no debe emitir conclusión de contenido íntegro.
+- Capture callback memory is borrowed only until callback return.
+- Copy payload into bounded owned storage before asynchronous use.
+- A flow has one serialized mutator or a proven synchronization strategy.
+- Parser views must have callback-scoped lifetime or an explicit lease.
+- Shutdown stops ingress, joins workers, drains/cancels parser consumers, releases all interval buffers and only then destroys pools.
+- Flow table locks must not be held while calling external parsers, UI or event subscribers.
 
-## 6. Expiración y límites
+## 9. Tests before integration
 
-Los valores siguientes son propuesta inicial, no límites ya implementados ni validados. Deben confirmarse con benchmarks.
+Unit tests:
+- ordered and out-of-order segments;
+- identical retransmission;
+- partial/adjacent overlaps;
+- conflicting overlaps and taint;
+- sequence wrap-around;
+- SYN/FIN sequence consumption;
+- RST;
+- gap and capture begins midstream;
+- invalid/out-of-window sequence;
+- 4-tuple reuse and generation;
+- per-direction/per-flow/global memory limits;
+- timeout boundaries and monotonic clock regression;
+- concurrent insert/expire/close and shutdown.
 
-| Recurso | Propuesta inicial | Motivo |
-|---|---:|---|
-| Conexiones activas | 4,096 | Límite global inicial |
-| Intervalos por dirección | 128 | Evitar fragmentación adversaria |
-| Bytes pendientes por dirección | 1 MiB | Limitar retención |
-| Bytes pendientes por conexión | 2 MiB | Límite agregado |
-| Presupuesto TCP global | 64 MiB | Referencia al presupuesto IP reassembly |
-| SYN_SENT/SYN_RECEIVED | 30 s | Handshake incompleto |
-| ESTABLISHED inactivo | 300 s | Sesiones silenciosas |
-| FIN_WAIT/CLOSING | 30 s | Cierre incompleto |
-| MIDSTREAM | 60 s | Flujo sin handshake observado |
-| CLOSED retenido | 2 s | Drenar eventos y evitar recreación inmediata |
+Integration tests:
+- IPv4 and IPv6, with and without IP fragments;
+- segmented HTTP request headers and TLS ClientHello across TCP segments;
+- multiple messages per stream;
+- parser cancellation and lease release;
+- capture drop propagates stream quality flags;
+- stress/soak with bounded RSS.
 
-El IP reassembly existente sirve de referencia: 256 contextos, 128 fragmentos, 60 s y 64 MiB. No trasladar esos valores ciegamente: TCP requiere límites por conexión, dirección y presupuesto global.
+Fuzz target must exercise segment insertion, sequence arithmetic, overlap, interval merge and close transitions.
 
-Usar reloj monotónico para expiración, nunca UTC wall-clock. Validar overflow en toda suma de tamaños y secuencias.
+## 10. Implementation gate
 
-## 7. Backpressure
-
-Al alcanzar cualquier límite:
-1. Rechazar el nuevo intervalo sin bloquear el hilo de captura.
-2. Incrementar contador específico y emitir diagnóstico agregado rate-limited.
-3. Expirar primero conexiones CLOSED retenidas.
-4. Después expirar SYN incompletos y MIDSTREAM más antiguos.
-5. No expulsar silenciosamente conexiones ESTABLISHED con datos ya entregados.
-6. Si no hay capacidad, descartar el nuevo flujo/segmento y marcar pérdida de visibilidad.
-7. La cola hacia L7 también debe ser bounded; consumidor lento nunca bloquea indefinidamente la captura.
-
-No asignar memoria usando longitudes declaradas sin validar presupuesto restante.
-
-## 8. Interacción con ARG-004 Flow Manager
-
-**Flow Manager posee la conexión y su ciclo de vida. TCP Reassembler posee solo estado de secuencia e intervalos de bytes por dirección.**
-
-Contrato:
-- Flow Manager calcula/busca FlowKey, aplica límite de conexiones y crea TcpReassemblySession.
-- Reassembler recibe segmentos validados, dirección, flags, seq/ack, ventana y timestamp monotónico.
-- Reassembler devuelve eventos tipados: StreamBytes, HandshakeObserved, Retransmission, OverlapConflict, Gap, DirectionClosed, Reset, Expired y ResourceDrop.
-- Flow Manager arbitra expiración, contadores globales, presupuesto agregado y destrucción.
-- L7 consume bytes contiguos por cola acotada; nunca accede a buffers internos.
-- Ningún puntero prestado del ring AF_PACKET sobrevive al callback. Los bytes retenidos se copian a buffers propios acotados o handles generacionales BufferPool.
-- No cruzar STL ni tipos C++ por ABI pública. La ABI futura expone DTO versionados y handles opacos.
-
-## 9. Concurrencia y ownership
-
-Primera implementación: propiedad por hilo/worker o sharding por FlowKey. No compartir estado mutable entre workers sin sincronización explícita. No mantener locks mientras se llama a parsers o callbacks externos.
-
-El teardown debe esperar a que cesen productores y consumidores antes de liberar buffers. El orden de cierre entre capture, engine, Flow Manager y TCP Reassembler debe estar contractualizado. ARG-010 (lifetime engine/capture) es prerrequisito para integrar con seguridad.
-
-## 10. Plan incremental
-
-1. FlowKey y canonicalización, sin buffers.
-2. Máquina de estados sin payload reassembly.
-3. Secuencia serial y ventana.
-4. Intervalos y deduplicación.
-5. FIRST_WINS, conflictos y tainted.
-6. Límites, expiración y backpressure.
-7. Adaptador Flow Manager y eventos.
-8. Integración L7 después de pruebas unitarias e integración.
-
-Cada etapa debe ser un PR acotado. No introducir simultáneamente Flow Manager, TCP reassembly e incompatibilidades ABI.
-
-## 11. Criterios de aceptación
-
-- [ ] FlowKey: IPv4, IPv6, IPv4-mapped, puertos invertidos, mismo host/puerto, protocolo distinto y colisiones.
-- [ ] Máquina de estados: SYN → SYN-ACK → ACK → data → FIN en ambos sentidos → CLOSED.
-- [ ] SYN retransmitido no duplica conexión; ISN distinto y reutilización de 4-tupla se manejan por generación.
-- [ ] RST cierra y libera buffers de forma segura.
-- [ ] Retransmisión idéntica deduplicada; bytes únicos entregados una sola vez.
-- [ ] Segmentos fuera de orden se reordenan; solo se entrega prefijo contiguo.
-- [ ] Solapamiento idéntico se fusiona; conflicto aplica FIRST_WINS y marca tainted.
-- [ ] Comparación de secuencia cruza 0xffffffff → 0x00000000.
-- [ ] Timeout por estado usa reloj monotónico.
-- [ ] Backpressure en límite de conexiones, intervalos, bytes por flujo y presupuesto global.
-- [ ] Fuzzing y sanitizers sin crash, overflow, UAF ni crecimiento ilimitado.
-- [ ] Prueba de concurrencia/teardown demuestra que no se libera estado en uso.
-- [ ] Benchmarks documentan throughput, latencia, memoria máxima y pérdidas.
-
-## 12. Estado explícito
-
-- FlowKey: PLANNED.
-- TCP state machine: PLANNED.
-- TCP payload reassembly: PLANNED.
-- Flow Manager: PLANNED.
-- Tests: NOT IMPLEMENTED / NOT RUN.
-- Integración motor/L7: NOT IMPLEMENTED.
-- Límites numéricos de la sección 6: propuestas pendientes de benchmark y revisión de seguridad.
+Do not start Rust stream parser integration until the reassembler exposes a tested API for ordered contiguous bytes, gap notifications, end-of-stream, taint status, bounded lifetime and backpressure. Do not claim TCP reassembly from this design document.

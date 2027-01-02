@@ -1,76 +1,118 @@
-# Architecture and implementation boundaries
+# ARGOS architecture and implementation boundaries
 
-ARGOS is a staged network inspection pipeline. The versioned C ABI is the only supported cross-language boundary.
+**Audited baseline:** `main@687d875b741e99b80d5cc1094752ac64a9a61a78` (2027-01-02).
 
-## Data path
+## 1. Product boundary
+
+ARGOS is a staged network packet and protocol inspection engine. It is not currently an IDS/IPS, packet editor, MITM proxy, Wireshark replacement or production appliance. The current deliverable is a multi-language engineering foundation with a Linux capture backend, native packet decoder, bounded Rust protocol parsers, a versioned C ABI, a .NET CLI and a demo-oriented Studio shell.
+
+## 2. Layered architecture
 
 ```text
-NIC / NDIS or Linux packet socket
-  -> C11 capture adapter
-  -> C11 capture worker / TPACKET_V3 ring
-  -> C++20 bounded L2-L4 decoder and atomic counters
-  -> Rust static library via narrow internal C ABI (HTTP/1 / DNS / TLS SNI)
-  -> C# control plane polls counters and controls capture
-  -> flow table and TCP reassembly (planned)
+Network interface
+  ├─ Linux AF_PACKET / TPACKET_V3 (implemented)
+  ├─ Windows NDISAPI adapter (optional, unvalidated)
+  └─ macOS unsupported stub
+       |
+       v
+C11 capture adapter / worker
+       | borrowed packet bytes (callback lifetime only)
+       v
+C++20 decoder
+  Ethernet -> VLAN -> IPv4 / IPv6 extensions -> TCP / UDP metadata
+       |
+       +-- current: counters + packet-level Rust parser calls
+       |
+       +-- planned: IP fragment adapter -> bounded IP reassembler
+                         -> TCP Flow Manager -> TCP stream reassembler
+                         -> Rust stream protocol registry
+       |
+       v
+Public versioned C ABI
+       |
+       v
+.NET 8 P/Invoke CLI (implemented)
+       +-- planned session/service/API layer
+             REST + bounded WebSocket events + storage/export
+                    |
+                    v
+ARGOS Studio (currently mock/demo data)
 ```
 
-## Current platform matrix
+## 3. Language responsibilities
 
-| Platform | Capture implementation | Status |
+| Language | Responsibility | Boundary |
 |---|---|---|
-| Linux | AF_PACKET + TPACKET_V3 + PACKET_RX_RING + mmap + poll | Implemented; requires CAP_NET_RAW or equivalent privilege |
-| Windows | Optional C11 adapter calling NDISAPI C exports | Source added behind ARGOS_WITH_NDISAPI; requires external Common.h, NDISAPI import library and installed WinpkFilter driver; not yet compiled/verified |
-| macOS | Native capture adapter | Not implemented; current C stub returns UNSUPPORTED |
+| C11 | OS capture adapters and low-level packet-ring interaction | C ABI and private engine hooks |
+| C++20 | decoder, counters, memory pool, checksum, ICMP and IP reassembly leaf module | public C ABI; private Rust FFI |
+| Rust | bounded HTTP/1, DNS-question and TLS ClientHello/SNI parsing | fixed-layout private FFI result structs |
+| C#/.NET 8 | CLI, diagnostics and native lifecycle orchestration | P/Invoke to public C ABI |
+| TypeScript/React | human-facing observability UI | future HTTP/WebSocket API only |
 
-The Linux adapter uses a bounded block ring and a dedicated pthread. Packet bytes passed to the callback are borrowed from the mmap ring and are valid only until that callback returns. Any asynchronous consumer must copy into an owned bounded buffer before returning. Shutdown signals the worker, joins it, unmaps the ring and closes the socket. Engine-backed captures hold an internal engine reference until stop has joined the worker; argos_engine_try_destroy returns BUSY while such a capture exists. The legacy void destroy call is a no-op in that case. Callers must serialize capture start and engine destruction and stop every capture before final destruction.
+C++ standard-library types, Rust allocations/references, .NET objects and TypeScript values must not cross the public C ABI.
 
-The Linux backend currently configures PACKET_IGNORE_OUTGOING where supported, so outgoing packets are excluded. It does not currently expose an incoming/outgoing/both capture selector or enable promiscuous mode; it also does not configure fanout, request hardware timestamps or guarantee line-rate operation. PACKET_STATISTICS exposes kernel packet/drop/freeze counters. A successful socket/ring initialization is not evidence of zero packet loss.
+## 4. Platform matrix
 
-## Native packet decoder
+| Platform | Capture path | Current status |
+|---|---|---|
+| Linux | AF_PACKET, TPACKET_V3, PACKET_RX_RING, mmap, poll | Source implemented; hardware/drop/stress acceptance pending |
+| Windows | Optional NDISAPI C adapter | Requires external Common.h, import library and installed WinpkFilter; not compiled/validated on target host |
+| macOS | Unsupported C stub | Compile/orchestration only; no live capture |
 
-The C++20 engine currently validates and extracts metadata from:
-- Ethernet II.
-- Up to two 802.1Q/802.1ad VLAN tags.
-- IPv4 header length, total length and fragment metadata.
-- IPv6 base header and a bounded chain of selected extension headers.
-- TCP data offset and source/destination ports.
-- UDP length and source/destination ports.
+Linux currently attempts to exclude outgoing packets with `PACKET_IGNORE_OUTGOING` when available; the source ignores the return value. Therefore incoming-only behavior is intended but not a universal guarantee. Promiscuous mode and direction selection are not part of the public capture config.
 
-Offsets returned in argos_packet_info are relative to the beginning of the captured Ethernet frame. The decoder does not yet assemble IP fragments, integrate the standalone IP reassembler, validate checksums in the packet path, integrate the standalone ICMP parser, or assemble TCP streams. The BufferPool, IP reassembly, checksum and ICMP modules exist as isolated native components; their existence does not mean they are connected to the capture/decoder pipeline. Truncated and malformed frames fail with explicit status codes.
+## 5. Native decoder
 
-## Rust protocol layer
+The C++ engine parses Ethernet II, up to two VLAN tags (802.1Q/802.1ad/0x9100), IPv4 header/length metadata, a bounded set of IPv6 extension headers, and TCP/UDP headers/ports. It rejects truncated, malformed or over-limit input with explicit statuses.
 
-The Rust crate is built as both an rlib and static library. CMake invokes Cargo and links the static library into the native engine. The internal FFI uses fixed-layout caller-owned result structures, bounded input lengths and offsets into caller-owned input buffers; it does not return Rust-owned allocations or references.
+Fragment metadata is recognized. Non-initial fragments return protocol and payload metadata without pretending a transport header is present. However, the decoder does not call the standalone IP reassembler, reconstruct packets or assemble TCP streams. The checksum and ICMP components are also leaf modules, not connected to the live path.
 
-- HTTP/1 request headers are parsed from byte slices without copying field data. Header bytes and count are bounded. Obsolete line folding and conflicting Content-Length/Transfer-Encoding framing are rejected.
-- DNS parser resolves a bounded first question, including compression pointers with loop/jump limits.
-- TLS parser extracts SNI from a complete ClientHello contained in one TLS record.
-- C++ invokes HTTP parsing for TCP destination port 80, DNS parsing for UDP port 53 and ClientHello SNI parsing for TCP destination port 443.
+## 6. IP and TCP reconstruction
 
-The parser algorithms use safe Rust. Unsafe code is confined to the documented pointer/slice conversion at the C ABI boundary, with explicit input/output pointer contracts. No parser currently receives reassembled TCP streams; segmented HTTP requests and fragmented TLS ClientHello messages remain incomplete until TCP/handshake reassembly is implemented.
+### IP
+`argos_ip_reassembly` holds a bounded pool of fragmentable payloads and interval metadata. It validates fragment alignment/length, final length, overlap, memory budget and expiry. Completion transfers a BufferPool handle to the caller. It does not reconstruct the original IP header. Integration must preserve IPv6 Fragment-header Next Header and identification fields and handle extension-header reconstruction.
 
-## Control plane
+IPv6 overlap handling must follow RFC 8200: abandon the datagram on overlap. RFC 8900 documents broader operational fragility of IP fragmentation. See [IP_REASSEMBLY.md](IP_REASSEMBLY.md).
 
-.NET 8 currently provides a P/Invoke CLI for ABI self-test, diagnostics, interface listing and capture control/counters. It does not yet provide REST, WebSocket, persistent sessions, bounded event orchestration, output sinks, Windows Service hosting or SIEM integrations.
+### TCP
+TCP stream reassembly and Flow Manager are design-only. Before implementation, define bidirectional canonical flow identity, connection generations, serial-number arithmetic, SYN/FIN consumption, retransmissions, overlap policy, gap signaling, memory/time bounds, timeout/eviction and quality flags. See [TCP_REASSEMBLY_DESIGN.md](TCP_REASSEMBLY_DESIGN.md) and [RFC 9293](https://www.rfc-editor.org/rfc/rfc9293).
 
-## ABI rules
+## 7. Rust protocol layer
 
-1. Public structures carry a size field.
-2. ABI version mismatches return ARGOS_STATUS_UNSUPPORTED.
-3. Handles are allocated and released by the native library.
-4. No C++ standard-library types cross the ABI.
-5. Exported functions use C linkage and an explicit calling convention.
-6. Callback packet memory is borrowed and valid only for the callback duration.
-7. Any cross-thread retention requires an owned copy and explicit queue bounds.
+Rust is built as an rlib and static library by CMake. Current parsers:
+- HTTP/1 request header block; borrowed slices, bounded header bytes/count, rejects obsolete folding and ambiguous Content-Length/Transfer-Encoding.
+- DNS first question; bounded compression pointer traversal.
+- TLS ClientHello SNI; requires complete ClientHello in one record and one TCP payload.
 
-## Next engineering increments
+The engine invokes parsers from packet-level TCP/UDP payloads (TCP destination 80/443 and UDP destination 53). There is no TCP stream or TLS handshake reassembly, so segmented messages are not fully handled. No TLS decryption is provided.
 
-1. Complete and test Linux capture statistics, packet-ring overflow visibility, shutdown races and malformed ring metadata handling; validate counter semantics against controlled packet injection.
-2. Compile and test the optional Windows NDISAPI adapter against a pinned SDK/import library and a supported WinpkFilter driver on Windows 11; never silently install its driver.
-3. Add C++ IP fragment handling and a bounded TCP flow table/reassembler with explicit overlap, retransmission, gap, timeout and eviction policies.
-4. Expand the Rust L7 integration to reassembled TCP streams, full DNS responses/resource records, HTTP body framing and TLS handshake fragmentation.
-5. Complete DNS response/resource-record decoding, TLS handshake fragmentation and HTTP message/body framing.
-6. Add C# configuration, diagnostics, bounded orchestration, PCAPNG/JSONL and Prometheus output.
-7. Add fuzzing, sanitizer builds, property tests, packet replay tests, performance benchmarks, SBOM and signed release packaging.
+## 8. Public ABI and lifetime
 
-Each increment requires executable tests before it is described as implemented.
+Public contract: `include/argos/argos_abi.h`, ABI `0x00020000`. Structures use `struct_size`; opaque handles are created/destroyed by native code. No C++ or Rust object crosses the boundary. Capture callback bytes are borrowed until callback return.
+
+The engine tracks active engine-backed captures. `argos_engine_try_destroy` reports BUSY while capture references remain; callers must stop captures before final engine destruction and serialize start/destroy operations. This source-level contract is not a substitute for a stress/race test on all backends.
+
+## 9. Control plane and Studio
+
+.NET currently offers a P/Invoke CLI for self-test, doctor, interface listing and capture statistics. REST, WebSocket, persistent sessions, bounded event orchestration, storage, export and Windows Service hosting are not implemented.
+
+Studio's `App.tsx` imports demo telemetry/flows/events from `src/lib/mock.ts`. `src/lib/api.ts` only checks a configured `/health` URL. Thus dashboard values are simulated even if the health endpoint is reachable. Studio must never label them as live capture metrics.
+
+## 10. Integration principles
+
+1. Capture callback does bounded synchronous work only; async work copies into owned bounded storage.
+2. Every buffer/lease has one owner and one release path.
+3. Monotonic clocks drive expiry; UTC timestamps are for presentation/events.
+4. All resource dimensions have finite limits and observable drop/error counters.
+5. Protocol parsers consume reconstructed streams only after TCP reassembly is accepted.
+6. API binds loopback by default; remote access requires explicit authn/authz.
+7. UI demo and live modes are separate and unmistakably labelled.
+8. CI, hardware validation, benchmarks and release acceptance are independent gates.
+
+## 11. Reference specifications
+
+- [RFC 9293 — TCP](https://www.rfc-editor.org/rfc/rfc9293)
+- [RFC 8200 — IPv6](https://www.rfc-editor.org/rfc/rfc8200)
+- [RFC 1071 — Internet checksum](https://www.rfc-editor.org/rfc/rfc1071)
+- [Linux PACKET_MMAP](https://docs.kernel.org/networking/packet_mmap.html)
+- [NDIS filter driver installation](https://learn.microsoft.com/windows-hardware/drivers/network/ndis-filter-driver-installation)
